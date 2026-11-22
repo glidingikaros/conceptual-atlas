@@ -591,11 +591,11 @@ def edit_record(text, resolved, version, date, change):
 
 # ---------------------------------------------------------------- the companion part
 SECTION = re.compile(r'^## (?:(\d+)\.\s+)?([A-Z]+) — (.*)$')
-HEAD = re.compile(r'^### ([A-Z]+\.\d+)(?: (.*))?$')
-ITEM = re.compile(r'^- \*\*([A-Z]+\.\d+)(?: ([^*]*?))?\*\*(.*)$')
+HEAD = re.compile(r'^### `?([A-Z]+\.\d+)`?(?: (.*))?$')
+ITEM = re.compile(r'^- \*\*`?([A-Z]+\.\d+)`?(?: ([^*]*?))?\*\*(.*)$')
 TLITEM = re.compile(r'^(\d+)\. \*\*([^*]*?)\*\*(.*)$')
 VERSION_LINE = re.compile(r'^(- \*\*Version:\*\* )(\S+)(?: \(([^)]*)\))?(.*)$')
-LOG_ITEM = re.compile(r'^- (\S+) \(([^)]*)\): (.*)$')
+LOG_ITEM = re.compile(r'^- (?:\*\*)?(\S+) \(([^)]*)\):(?:\*\*)?\s*(.*)$')
 
 
 def bold_name(s):
@@ -710,7 +710,10 @@ def name_at(line, eid, form):
     """Where an entry's name starts in its block's first line: after its id (or its number)."""
     if form == 'tl':
         return line.index('**') + 2
-    return line.index(eid) + len(eid)
+    at = line.index(eid) + len(eid)
+    if line[at:at + 1] == '`':
+        at += 1
+    return at
 
 
 def find_name(line, start, name):

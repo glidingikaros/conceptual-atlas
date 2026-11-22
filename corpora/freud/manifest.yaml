@@ -1,0 +1,86 @@
+id: freud
+title: Freudian Psychoanalysis — Full Architecture
+subtitle: Metapsychology, Dream Theory, Drives & Development, Defenses & Psychopathology, and Analytic Technique & Culture (1895–1930)
+version: "1.0"
+updated: "2026-11-22"
+kind: theory
+editable: true
+
+chapters:
+  - 01-metapsychology.md
+  - 02-dreams.md
+  - 03-drives-development.md
+  - 04-defenses-psychopathology.md
+  - 05-technique-culture.md
+
+eras:
+  - id: era-1897
+    year: 1897
+    label: "1897 · Abandonment of Seduction"
+    summary: "Freud abandons literal seduction etiology (Fliess Letter 69) and grounds neurosis in infantile phantasy."
+  - id: era-1900
+    year: 1900
+    label: "1900 · Dreams & First Topography"
+    summary: "First Topography (Ucs/Pcs/Cs), Dream-Work, and Wish-Fulfillment lock in under the Pleasure Principle."
+  - id: era-1905
+    year: 1905
+    label: "1905 · Infantile Sexuality & First Drive Dualism"
+    summary: "Three Essays codifies psychosexual stages, Oedipal dynamics, and Libido vs. Self-Preservative drives."
+  - id: era-1915
+    year: 1915
+    label: "1914–17 · Narcissism, Metapsychology & Melancholia"
+    summary: "Narcissism strains the first drive dualism; Mourning and Melancholia discovers the critical ego-agency; technique codifies Transference & Working-Through."
+  - id: era-1920
+    year: 1920
+    label: "1920 · Beyond the Pleasure Principle"
+    summary: "War neuroses and Fort-Da fracture pure wish-fulfillment, introducing Repetition Compulsion and Eros vs. Thanatos."
+  - id: era-1923
+    year: 1923
+    label: "1923 · Second Topography (Id / Ego / Superego)"
+    summary: "Unconscious ego defenses, resistance, and moral guilt force the structural model superseding simple Ucs/Cs alignment."
+  - id: era-1930
+    year: 1930
+    label: "1930 · Civilization & Its Discontents"
+    summary: "Thanatos and the Superego scale up to culture: civilization internalizes aggression as chronic structural guilt."
+
+strata:
+  - id: s0-core
+    order: 0
+    title: "Stratum 0 · Metapsychological Hard Core"
+  - id: s1-apparatus
+    order: 1
+    title: "Stratum 1 · Apparatus & Drive Models"
+  - id: s2-subtheories
+    order: 2
+    title: "Stratum 2 · Core Subtheories & Mechanisms"
+  - id: s3-clinical
+    order: 3
+    title: "Stratum 3 · Clinical Phenomena, Warrants & Anomalies"
+
+loom_columns:
+  - id: c0-phenomena
+    order: 0
+    title: "1 · Phenomena & Anomalies"
+  - id: c1-premises
+    order: 1
+    title: "2 · Premises & Mechanisms"
+  - id: c2-theses
+    order: 2
+    title: "3 · Subtheory Theses"
+  - id: c3-warrants
+    order: 3
+    title: "4 · Cases, Rebuttals & Revisions"
+
+classifications:
+  - id: vp-dynamic
+    title: "Dynamic Viewpoint"
+    question: "Which psychic forces conflict, repress, defend, or form compromises?"
+  - id: vp-topographical
+    title: "Topographical / Structural Viewpoint"
+    question: "Which psychic systems (Ucs/Pcs/Cs) or agencies (Id/Ego/Superego) mediate the process?"
+  - id: vp-economic
+    title: "Economic Viewpoint"
+    question: "How is psychic energy (cathexis / libido / unbound excitation) distributed, bound, or discharged?"
+  - id: vp-genetic
+    title: "Genetic / Developmental Viewpoint"
+    question: "What infantile psychosexual history or historical-cultural trajectory produces the structure?"

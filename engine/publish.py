@@ -28,6 +28,12 @@ DIST = ROOT / 'dist'
 BUILD = ROOT / 'build'
 
 REGISTRY = {
+    'freud': (
+        lambda: compile_theory_pack(ROOT / 'corpora/freud'),
+        True,
+        'Visualise the full Freudian Psychoanalysis architecture across Metapsychology, Dream Theory, Drives & Psychosexual Development, Defenses & Psychopathology, and Analytic Technique & Culture (1895–1930).',
+        'Freudian psychoanalysis is mapped across four structural strata, seven historical eras (1897–1930), four metapsychological viewpoints, and four subtheory argumentative looms with full primary citations.',
+    ),
     'freud-slice': (
         lambda: compile_theory_pack(ROOT / 'corpora/freud-slice/freud-metapsychology-dreams.md'),
         True,
@@ -187,7 +193,7 @@ def main():
     ap = argparse.ArgumentParser(description='Build Conceptual Atlas standalone HTML bundles.')
     ap.add_argument('target', nargs='?', default='all', help=f'Corpus id or "all" ({", ".join(REGISTRY)})')
     args = ap.parse_args()
-    targets = ['freud-slice', 'cognitive-feasibility', 'interest-profile', 'thinkers'] if args.target == 'all' else [args.target]
+    targets = ['freud', 'cognitive-feasibility', 'interest-profile', 'thinkers', 'knowledge-products'] if args.target == 'all' else [args.target]
     built = []
     for slug in targets:
         out_html, bundle, doc = publish_one(slug)

@@ -13,6 +13,17 @@ from engine.theory_pack import compile_theory_pack
 
 
 class TestUnifiedIR(unittest.TestCase):
+    def test_freud_full_multi_chapter_pack_strict(self):
+        doc = compile_theory_pack(ROOT / 'corpora/freud')
+        errs = validate_ir(doc, strict_coverage=True, check_jsonschema=True)
+        self.assertEqual(errs, [])
+        self.assertEqual(len(doc['eras']), 7)
+        self.assertEqual(len(doc['strata']), 4)
+        self.assertEqual(len(doc['classifications']), 4)
+        self.assertEqual(len(doc['coverage']['files']), 5)
+        self.assertGreaterEqual(len(doc['entities']), 45)
+        self.assertGreaterEqual(len(doc['relations']), 60)
+
     def test_freud_theory_pack_strict(self):
         doc = compile_theory_pack(ROOT / 'corpora/freud-slice/freud-metapsychology-dreams.md')
         errs = validate_ir(doc, strict_coverage=True, check_jsonschema=True)

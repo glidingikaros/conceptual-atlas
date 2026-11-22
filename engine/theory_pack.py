@@ -1,7 +1,8 @@
-"""Declarative Theory Pack (.md + fenced YAML entity blocks) -> Canonical IR v1 compiler.
+"""Declarative Theory Pack (single .md or multi-chapter directory with manifest.yaml) -> Canonical IR v1.
 
-Enforces Promise P3: every non-blank content line outside frontmatter/fences must be
-anchored to a declared entity, and every relation endpoint + inline [[ref]] must resolve.
+Enforces Promise P3 across every chapter file: every non-blank content line outside
+frontmatter/fences must belong to a declared entity, and every relation endpoint + inline
+[[ref]] must resolve cleanly across the entire pack.
 """
 import re
 from pathlib import Path
@@ -15,7 +16,7 @@ CODE_SPAN_RE = re.compile(r'`[^`]+`')
 
 
 def parse_yaml_block(text: str):
-    """Parse YAML frontmatter or entity block (PyYAML when available, stdlib fallback otherwise)."""
+    """Parse YAML frontmatter, manifest, or entity block (PyYAML when available, stdlib fallback)."""
     try:
         import yaml
         return yaml.safe_load(text) or {}
@@ -103,18 +104,19 @@ def parse_yaml_block(text: str):
     return root
 
 
-def compile_theory_pack(path: Path) -> dict:
+def _parse_chapter(path: Path, entities: list, entity_by_id: dict, relations: list, raw_prose: list, skip_frontmatter: bool = False):
     raw = path.read_text(encoding='utf-8')
     lines = raw.splitlines()
-    if not lines or lines[0].strip() != '---':
-        raise ValueError(f'{path}: Theory Pack must start with YAML frontmatter (---)')
-    fm_end = next(i for i in range(1, len(lines)) if lines[i].strip() == '---')
-    meta = parse_yaml_block('\n'.join(lines[1:fm_end]))
+    consumed = set()
+    start_idx = 0
+    meta = None
+    if lines and lines[0].strip() == '---':
+        fm_end = next(i for i in range(1, len(lines)) if lines[i].strip() == '---')
+        if not skip_frontmatter:
+            meta = parse_yaml_block('\n'.join(lines[1:fm_end]))
+        consumed.update(range(0, fm_end + 1))
+        start_idx = fm_end + 1
 
-    consumed = set(range(0, fm_end + 1))
-    entities, relations = [], []
-    entity_by_id = {}
-    raw_prose = []  # (eid, line_start, line_end, text)
     current_id = None
     prose_buf, prose_lines = [], []
 
@@ -123,11 +125,11 @@ def compile_theory_pack(path: Path) -> dict:
         if current_id and prose_buf:
             text = '\n'.join(prose_buf).strip()
             if text:
-                raw_prose.append((current_id, prose_lines[0] + 1, prose_lines[-1] + 1, text))
+                raw_prose.append((path.name, current_id, prose_lines[0] + 1, prose_lines[-1] + 1, text))
                 consumed.update(prose_lines)
         prose_buf, prose_lines = [], []
 
-    i = fm_end + 1
+    i = start_idx
     while i < len(lines):
         ln = lines[i]
         stripped = ln.strip()
@@ -170,7 +172,7 @@ def compile_theory_pack(path: Path) -> dict:
                 'epistemic_role': data.get('epistemic_role'),
                 'era': data.get('era'),
                 'citation': data.get('citation'),
-                'data': {},
+                'data': {'source_file': path.name, 'source_line': start + 1},
                 'facets': [],
             }
             entities.append(ent)
@@ -192,14 +194,53 @@ def compile_theory_pack(path: Path) -> dict:
         i += 1
     flush_prose()
 
-    # Second pass: render prose to HTML with synchronized [[id|label]] ref buttons
+    content_lines = [idx for idx, l in enumerate(lines) if l.strip() and l.strip() != '---']
+    unplaced = [idx for idx in content_lines if idx not in consumed]
+    not_placed = [{
+        'src': path.name, 'line': idx + 1, 'text': lines[idx][:100],
+        'why': 'unattached prose line outside entity section',
+    } for idx in unplaced]
+    cov_entry = {'src': path.name, 'content_lines': len(content_lines), 'placed_lines': len(content_lines) - len(unplaced)}
+    src_entry = {'path': str(path), 'sha256': sha256_file(path), 'role': 'theory_pack_chapter', 'lines': len(lines)}
+    return meta, cov_entry, not_placed, src_entry
+
+
+def compile_theory_pack(path: Path) -> dict:
+    """Compile either a single .md Theory Pack or a directory containing manifest.yaml + *.md chapters."""
+    path = Path(path)
+    entities, relations, raw_prose = [], [], []
+    entity_by_id = {}
+    cov_files, not_placed, sources = [], [], []
+
+    if path.is_dir():
+        manifest_path = path / 'manifest.yaml'
+        if not manifest_path.exists():
+            raise ValueError(f'{path}: multi-file Theory Pack directory requires manifest.yaml')
+        meta = parse_yaml_block(manifest_path.read_text(encoding='utf-8'))
+        sources.append({'path': str(manifest_path), 'sha256': sha256_file(manifest_path), 'role': 'manifest', 'lines': len(manifest_path.read_text(encoding='utf-8').splitlines())})
+        chapters = [path / name for name in meta.get('chapters', [])] if meta.get('chapters') else sorted(path.glob('*.md'))
+        for ch in chapters:
+            _m, cf, np, se = _parse_chapter(ch, entities, entity_by_id, relations, raw_prose, skip_frontmatter=True)
+            cov_files.append(cf)
+            not_placed.extend(np)
+            sources.append(se)
+        home_path = str(path)
+    else:
+        meta, cf, np, se = _parse_chapter(path, entities, entity_by_id, relations, raw_prose, skip_frontmatter=False)
+        if not meta:
+            raise ValueError(f'{path}: Theory Pack must start with YAML frontmatter (---)')
+        cov_files.append(cf)
+        not_placed.extend(np)
+        sources.append(se)
+        home_path = str(path)
+
     titles = {e['id']: e['title'] for e in entities}
     roles = {e['id']: e.get('epistemic_role') or '' for e in entities}
-    for eid, lstart, lend, text in raw_prose:
+    for src_name, eid, lstart, lend, text in raw_prose:
         no_code = CODE_SPAN_RE.sub('', text)
         refs = sorted(set(REF_RE.findall(no_code)))
         entity_by_id[eid]['facets'].append({
-            'src': path.name,
+            'src': src_name,
             'where': entity_by_id[eid]['title'],
             'line_start': lstart,
             'line_end': lend,
@@ -208,13 +249,6 @@ def compile_theory_pack(path: Path) -> dict:
             'refs': refs,
             'status': entity_by_id[eid].get('epistemic_role'),
         })
-
-    content_lines = [idx for idx, l in enumerate(lines) if l.strip() and l.strip() != '---']
-    unplaced = [idx for idx in content_lines if idx not in consumed]
-    not_placed = [{
-        'src': path.name, 'line': idx + 1, 'text': lines[idx][:100],
-        'why': 'unattached prose line outside entity section',
-    } for idx in unplaced]
 
     cls_list = meta.get('classifications', [])
     for c in cls_list:
@@ -232,8 +266,8 @@ def compile_theory_pack(path: Path) -> dict:
             'updated': str(meta.get('updated', '')),
             'kind': meta.get('kind', 'theory'),
             'editable': bool(meta.get('editable', True)),
-            'home': {'adapter': 'theory_pack_md', 'record_path': str(path)},
-            'sources': [{'path': str(path), 'sha256': sha256_file(path), 'role': 'theory_pack', 'lines': len(lines)}],
+            'home': {'adapter': 'theory_pack', 'record_path': home_path},
+            'sources': sources,
             'plugins': meta.get('plugins', []),
         },
         'kinds': {
@@ -248,10 +282,7 @@ def compile_theory_pack(path: Path) -> dict:
         'entities': entities,
         'relations': relations,
         'overlays': [],
-        'coverage': {
-            'files': [{'src': path.name, 'content_lines': len(content_lines), 'placed_lines': len(content_lines) - len(unplaced)}],
-            'not_placed': not_placed,
-        },
+        'coverage': {'files': cov_files, 'not_placed': not_placed},
         'capabilities': {},
     }
     doc['capabilities'] = derive_capabilities(doc)

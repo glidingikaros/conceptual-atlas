@@ -471,3 +471,53 @@ table.list { width: 100%; border-collapse: collapse; background: var(--panel); f
 table.list th, table.list td { border: 1px solid var(--line-soft); padding: .42rem .58rem; text-align: left; }
 table.list th { background: var(--wash); font-weight: 650; }
 table.list .num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ---------- PHASE 2: WORKBENCH BAR, TRAY & DIFF DIALOG */
+.wb-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+  background: var(--wash); border: 1px solid var(--line-soft); border-radius: var(--r-md);
+  padding: .45rem .7rem; margin-block-end: .6rem;
+}
+.wb-bar-left, .wb-bar-right { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.wb-select {
+  padding: .3rem .55rem; border: 1px solid var(--line-soft); border-radius: var(--r-sm);
+  background: var(--panel); color: var(--web-ink); font-size: .84rem; font-weight: 600;
+}
+.wb-tray {
+  margin-top: 1.25rem; background: var(--panel); border: 1px solid var(--c-ev); border-radius: var(--r-md);
+  padding: .85rem 1rem; display: flex; flex-direction: column; gap: .6rem;
+}
+.wb-tray-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.wb-chlist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: .35rem; }
+.wb-chlist li {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  background: var(--wash); padding: .4rem .65rem; border-radius: var(--r-xs); font-size: .86rem;
+}
+.wb-chlist li.is-bad { background: var(--c-anom-bg); color: var(--c-anom); }
+.wb-row { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+.wb-row input, .wb-row select {
+  flex: 1 1 8rem; min-inline-size: 0; padding: .34rem .5rem; border: 1px solid var(--line-soft);
+  border-radius: var(--r-xs); background: var(--panel); color: var(--web-ink); font-size: .84rem;
+}
+.wb-dlg {
+  width: min(56rem, 94vw); max-height: 85vh; overflow-y: auto; border: 1px solid var(--line-soft);
+  border-radius: var(--r-md); background: var(--panel); color: var(--web-ink); padding: 1.15rem 1.25rem;
+}
+.wb-dlg::backdrop { background: var(--scrim); }
+.wb-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+@media (max-width: 560px) { .wb-form-grid { grid-template-columns: 1fr; } }
+.wb-form-grid label { display: flex; flex-direction: column; gap: .22rem; font-size: .82rem; font-weight: 600; }
+.wb-form-grid input, .wb-form-grid select, .wb-form-grid textarea {
+  padding: .38rem .5rem; border: 1px solid var(--line-soft); border-radius: var(--r-xs);
+  background: var(--wash); color: var(--web-ink); font-size: .88rem; font-weight: 400;
+}
+.wb-diff-block { margin-top: .65rem; border: 1px solid var(--line-soft); border-radius: var(--r-sm); padding: .5rem .7rem; background: var(--wash); }
+.wb-diff { margin: .5rem 0 0; font: 400 .78rem/1.45 var(--mono); overflow-x: auto; max-height: 22rem; }
+.wb-diff .add { background: var(--c-ev-bg); color: var(--c-ev); }
+.wb-diff .del { background: var(--c-anom-bg); color: var(--c-anom); }
+.wb-diff .hunk { color: var(--c-inf); font-weight: 600; }
+.wb-toast {
+  position: fixed; bottom: 1rem; right: 1rem; z-index: 90; max-inline-size: 26rem;
+  background: var(--panel); color: var(--web-ink); border: 1px solid var(--web-accent);
+  border-radius: var(--r-sm); padding: .6rem .9rem; box-shadow: var(--shadow-pop); font-size: .875rem;
+}

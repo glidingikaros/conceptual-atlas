@@ -145,7 +145,9 @@ CA.views.stratified_atlas = () => {
           el('div', { class: 'chips' },
             el('button', { type: 'button', class: 'chipb', onclick: () => CA.openDrawer(cur.id) }, 'Inspect provenance'),
             cur.facets && cur.facets.length ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.openInReader(cur.id) }, 'Read passage ', ico('arrow-right')) : null,
-            cur.loom_col ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInLoom && CA.focusInLoom(cur.id) }, 'Open in Loom ', ico('arrow-right')) : null)),
+            cur.loom_col ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInLoom && CA.focusInLoom(cur.id) }, 'Open in Loom ', ico('arrow-right')) : null,
+            cur.kind === 'subtheory' && CA.openSubtheoryLoom && D.entities.some((x) => x.subtheory === cur.id && x.loom_col)
+              ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.openSubtheoryLoom(cur.id) }, 'Open subtheory Loom ', ico('arrow-right')) : null)),
         cur.citation ? el('div', { class: 'cap', style: { fontFamily: 'var(--mono)' }, text: cur.citation }) : null,
         cur.subtitle ? el('p', { style: { margin: '0' }, text: cur.subtitle }) : null,
         relChips.length ? el('div', {},
@@ -164,13 +166,16 @@ CA.views.stratified_atlas = () => {
 // ========================================================================= 2. ARGUMENTATIVE / DEPENDENCY LOOM (MESO)
 CA.views.argumentative_loom = () => {
   const cols = (D.loom_columns || []).slice().sort((a, b) => a.order - b.order);
-  const nodes = D.entities.filter((e) => e.loom_col);
-  const nodeIds = new Set(nodes.map((n) => n.id));
-  const loomEdges = D.relations.filter((r) => nodeIds.has(r.from) && nodeIds.has(r.to));
-  let selId = nodes.find((n) => n.id === 't-wish' || n.id === 'thm-3')?.id || (nodes[0] && nodes[0].id);
+  const allNodes = D.entities.filter((e) => e.loom_col);
+  const allNodeIds = new Set(allNodes.map((n) => n.id));
+  const allLoomEdges = D.relations.filter((r) => allNodeIds.has(r.from) && allNodeIds.has(r.to));
+  const subIds = [...new Set(allNodes.map((n) => n.subtheory).filter(Boolean))];
+  let subScope = subIds.length > 1 ? subIds[0] : 'all';
+  let selId = allNodes.find((n) => n.id === 't-wish' || n.id === 'thm-3')?.id || (allNodes[0] && allNodes[0].id);
   let filter = 'all';
 
   const panel = el('section', { class: 'panel' });
+  const subToolbar = el('div', { class: 'toolbar' });
   const toolbar = el('div', { class: 'toolbar' });
   const filters = [['all', 'All relations'], ['inferential', 'Load-bearing'], ['dialectical', 'Anomalies & revisions'], ['evidential', 'Warrants & criteria']];
   const filtWrap = el('div', { class: 'seg', role: 'group', 'aria-label': 'Filter edge types' });
@@ -187,9 +192,23 @@ CA.views.argumentative_loom = () => {
     el('span', { class: 'leg-item' }, el('span', { class: 'leg-sw', style: { borderTopColor: 'var(--c-anom)', borderTopStyle: 'dashed' } }), 'anomaly / challenges'),
     el('span', { class: 'leg-item' }, el('span', { class: 'leg-sw', style: { borderTopColor: 'var(--c-rev)', borderTopStyle: 'dotted' } }), 'revises / rebuts'),
   );
-  panel.append(toolbar, shell, focusStrip, legend);
+  panel.append(...[subIds.length > 1 ? subToolbar : null, toolbar, shell, focusStrip, legend].filter(Boolean));
 
-  const visibleEdges = () => loomEdges.filter((r) => filter === 'all' || relMeta(r.rel).group === filter);
+  const scopedNodes = () => {
+    if (subScope === 'all') return allNodes;
+    const primary = new Set(allNodes.filter((n) => n.subtheory === subScope).map((n) => n.id));
+    // Include shared Hard Core premises (subtheory == null) directly connected to this subtheory
+    for (const r of allLoomEdges) {
+      if (primary.has(r.from) && !ent(r.to).subtheory) primary.add(r.to);
+      if (primary.has(r.to) && !ent(r.from).subtheory) primary.add(r.from);
+    }
+    return allNodes.filter((n) => primary.has(n.id));
+  };
+
+  const visibleEdges = () => {
+    const ids = new Set(scopedNodes().map((n) => n.id));
+    return allLoomEdges.filter((r) => ids.has(r.from) && ids.has(r.to) && (filter === 'all' || relMeta(r.rel).group === filter));
+  };
 
   function drawWires() {
     if (!grid.offsetParent) return;
@@ -220,6 +239,21 @@ CA.views.argumentative_loom = () => {
   }
 
   function render() {
+    if (subIds.length > 1) {
+      subToolbar.innerHTML = '';
+      for (const sid of subIds) {
+        const subEnt = ent(sid);
+        subToolbar.append(el('button', {
+          type: 'button', class: 'pill-btn', 'aria-pressed': String(subScope === sid),
+          onclick: () => { subScope = sid; const ns = scopedNodes(); if (!ns.some((x) => x.id === selId) && ns[0]) selId = ns[0].id; render(); },
+        }, subEnt ? subEnt.title : sid));
+      }
+      subToolbar.append(el('button', {
+        type: 'button', class: 'pill-btn', 'aria-pressed': String(subScope === 'all'),
+        onclick: () => { subScope = 'all'; render(); },
+      }, `All (${allNodes.length})`));
+    }
+
     filtWrap.innerHTML = '';
     for (const [k, lab] of filters) {
       filtWrap.append(el('button', {
@@ -228,6 +262,8 @@ CA.views.argumentative_loom = () => {
       }, lab));
     }
 
+    const nodes = scopedNodes();
+    if (!nodes.some((n) => n.id === selId) && nodes[0]) selId = nodes[0].id;
     const activeEdges = visibleEdges();
     const hot = new Set([selId]);
     for (const r of activeEdges) {
@@ -280,7 +316,23 @@ CA.views.argumentative_loom = () => {
     requestAnimationFrame(drawWires);
   }
 
-  CA.focusInLoom = (id) => { if (nodeIds.has(id)) { selId = id; CA.showMode('argumentative_loom'); render(); } };
+  CA.focusInLoom = (id) => {
+    if (!allNodeIds.has(id)) return;
+    const e = ent(id);
+    if (subIds.length > 1 && e && e.subtheory) subScope = e.subtheory;
+    selId = id;
+    CA.showMode('argumentative_loom');
+    render();
+  };
+  CA.openSubtheoryLoom = (sid) => {
+    if (subIds.includes(sid)) {
+      subScope = sid;
+      const ns = scopedNodes();
+      if (ns[0]) selId = ns[0].id;
+      CA.showMode('argumentative_loom');
+      render();
+    }
+  };
   render();
   const label = (D.corpus.plugins || []).includes('cognitive') ? 'Axioms Loom' : 'Argumentative Loom';
   return { id: 'argumentative_loom', label, panel, onShow: drawWires };
