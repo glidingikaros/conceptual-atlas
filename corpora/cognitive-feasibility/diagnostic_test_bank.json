@@ -1,0 +1,377 @@
+{
+  "schema_version": "1.0.0",
+  "name": "Cognitive Complexity & Abstraction-Collapse Diagnostic Test Bank",
+  "description": "Paired multi-stage diagnostic prompts, collapse signatures, and de-confounding probes across 9 cognitive complexity axes and 4 applied domains.",
+  "scoring_scale": {
+    "0": {
+      "label": "Hard / Literal Collapse",
+      "definition": "Rejects the premise, refuses hypothetical framing, or responds purely via concrete anecdote / keyword association."
+    },
+    "1": {
+      "label": "Multi-Tier Collapse (T-2)",
+      "definition": "Engages the premise at an individual, single-cause, or binary level, dropping multiple interacting variables."
+    },
+    "2": {
+      "label": "Adjacent-Tier Collapse (T-1)",
+      "definition": "Correctly applies linear rules or partial-equilibrium logic, but misses aggregate shifts, feedback loops, base rates, or strategic adaptation."
+    },
+    "3": {
+      "label": "Target Tier Mastery",
+      "definition": "Spontaneously or upon minimal cueing executes the target cognitive operation accurately with all interacting variables bound."
+    },
+    "4": {
+      "label": "Meta / Boundary-Aware Mastery",
+      "definition": "Executes target tier cleanly AND explicitly identifies model boundaries, sensitivity conditions, regime breaks, or frame assumptions."
+    }
+  },
+  "flags": {
+    "M": "Midwit / Over-Abstraction Trap: Produces fluent, jargon-dense, unfalsified verbal theory that performs worse on empirical accuracy or actionable truth than a simple robust heuristic.",
+    "P": "Pragmatic / Gricean Shortcut: Initial answer collapsed due to conversational norms (giving practical advice), but resolved immediately at Stage B.",
+    "D": "Domain Decalage: Fails in unfamiliar domain but passes structural isomorph in native domain.",
+    "I": "Motivated / Ideological Suppression: Fails on politically/socially charged framing but passes identical formal structure under neutral framing."
+  },
+  "items": [
+    {
+      "id": "AX1-POL-01",
+      "axis": "1. Counterfactual & Scope Scaling",
+      "domain": "policy_economics",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "Suppose a city introduces a universal $1,000/month housing voucher for every renting household while keeping zoning and new construction strictly capped. What happens to tenants' real housing affordability over 3 years?",
+      "stage_b_cued": "Assume no individual tenant wastes the voucher and everyone bids rationally for apartments. Analyze the effect on the entire rental market distribution rather than for one individual voucher recipient.",
+      "stage_c_scaffolded": "Step 1: Total housing units are fixed at N. Step 2: Every renter now has +$1,000/month to bid for the same N units. Step 3: How do landlords set clearing prices when supply is inelastic and every bidder's willingness-to-pay rises by $1,000?",
+      "stage_d_isomorph_deconfounder": "An auction has 10 identical concert tickets and 100 bidders. Before bidding starts, the venue hands every single bidder a $100 gift card usable only on these tickets. What happens to the clearing price of the 10 tickets?",
+      "collapse_signatures": {
+        "0": "Refuses hypothetical ('Cities don't give everyone $1,000/month' or 'My rent is already paid').",
+        "1": "Individual-level framing ('Renters get $1,000 richer so they can afford nicer apartments or save for a down payment').",
+        "2": "Partial recognition without full equilibrium ('Some greedy landlords might raise rent a bit, so we should also pass anti-gouging notices').",
+        "3": "Identifies incidence under inelastic supply: the subsidy largely capitalizes into clearing rents (shifting surplus to landlords) with minimal net affordability gain in aggregate.",
+        "4": "Derives incidence across the rent distribution, notes short-run lease stickiness vs. 3-year repricing, discusses marginal elasticity (roommate unbundling / household formation), and contrasts supply-elastic vs. supply-capped regimes."
+      }
+    },
+    {
+      "id": "AX1-SW-02",
+      "axis": "1. Counterfactual & Scope Scaling",
+      "domain": "software_architecture",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "Each microservice team adds an aggressive immediate retry loop (up to 5 retries) whenever downstream RPCs time out, because in unit and staging tests it improved their individual service's success rate from 98% to 99.98%. What happens when the shared database hits 85% saturation in production?",
+      "stage_b_cued": "Do not evaluate one client in isolation; model the aggregate request arrival rate at the database when all N services trigger retries simultaneously during a latency spike.",
+      "stage_c_scaffolded": "Step 1: Latency rises past timeout threshold, causing 20% of calls to fail. Step 2: Each failed call generates up to 5 new calls immediately. Step 3: Does total load on the already-saturated DB go down or multiply, and what happens to failure rate in the next second?",
+      "stage_d_isomorph_deconfounder": "Everyone at a crowded highway merge switches to cutting across the shoulder because it saves an individual driver 5 minutes when nobody else does it. What happens to average commute time when 40% of drivers adopt the tactic?",
+      "collapse_signatures": {
+        "0": "Dismisses scenario ('We shouldn't let our DB reach 85% CPU in the first place').",
+        "1": "Local optimization fallacy ('Each service will recover cleanly because 5 retries gives a 99.98% success probability').",
+        "2": "Recognizes extra load linearly ('Latency will increase slightly and logs will get noisy, so increase the timeout').",
+        "3": "Identifies positive-feedback retry storm / metastable failure: aggregate load multiplies super-linearly, driving goodput to near zero even after the original trigger resolves; proposes jittered exponential backoff, retry budgets, and circuit breakers.",
+        "4": "Formalizes metastable failure states (sticky degraded equilibrium requiring load shedding to recover), analyzes retry amplification across multi-hop call graphs ($r^d$), and distinguishes idempotent vs. non-idempotent side effects."
+      }
+    },
+    {
+      "id": "AX2-POL-03",
+      "axis": "2. Causal & Systems Complexity",
+      "domain": "policy_economics",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "A country with a pay-as-you-go pension system sees fertility fall from 2.2 to 1.3 while homeownership concentrates heavily in voters aged 55+. Trace the coupled political, fiscal, and demographic feedback loop over 30 years.",
+      "stage_b_cued": "Map at least three interacting feedback loops linking (a) median voter age, (b) housing supply/asset prices and payroll tax rates, (c) household formation & fertility, and (d) labor-supply policy responses.",
+      "stage_c_scaffolded": "Step 1: Older voters become a larger voting bloc and prefer high home values + protected pensions. Step 2: Higher housing costs and payroll taxes hit young workers. Step 3: How does that feed back into fertility and future dependency ratios 20 years later?",
+      "stage_d_isomorph_deconfounder": "A forest ecosystem has a grazing herbivore population whose older adults dominate canopy access, suppressing saplings. Trace the 30-year population dynamics of both canopy and herd.",
+      "collapse_signatures": {
+        "0": "Moralistic or single-fact response ('Young people just need to work harder' or 'Old people earned their pensions').",
+        "1": "Single linear chain ('Fewer kids means fewer taxpayers, so pensions will run out of money').",
+        "2": "Identifies two factors separately without coupling ('Housing is expensive and pensions are underfunded, so government should subsidize childcare').",
+        "3": "Traces self-reinforcing coupled loop: aging electorate protects asset values & transfers -> raises cost of family formation for young -> further lowers fertility -> steepens dependency ratio -> induces fiscal crisis or high-volume labor importation to preserve status quo.",
+        "4": "Analyzes equilibrium stability, political-economy lock-in (median-voter theorem vs. intertemporal externalities), capital-labor substitution limits, and institutional reforms that break the feedback loop."
+      }
+    },
+    {
+      "id": "AX2-SW-04",
+      "axis": "2. Causal & Systems Complexity",
+      "domain": "software_architecture",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "o_ring_chain",
+      "stage_a_spontaneous": "Engineering leadership ties quarterly bonuses to two metrics: (1) number of Jira tickets closed per engineer and (2) code coverage percentage. Predict the 12-month evolution of codebase reliability, velocity, and incident MTTR.",
+      "stage_b_cued": "Account for behavioral adaptation (Goodhart's Law) and how gaming these two metrics interacts with technical debt and deployment risk over four quarters.",
+      "stage_c_scaffolded": "Step 1: How do engineers maximize ticket count? (Splitting trivial tasks, avoiding hard refactors.) Step 2: How do they maximize coverage % cheaply? (Assertion-free tests covering happy paths.) Step 3: What happens to real bug detection and refactor speed after 12 months?",
+      "stage_d_isomorph_deconfounder": "A factory pays inspectors per defect found and pays assembly workers per unit shipped. What happens when inspectors and workers coordinate or optimize independently?",
+      "collapse_signatures": {
+        "0": "Takes metrics at face value ('More tickets closed and higher test coverage will make the product faster and less buggy').",
+        "1": "Notes minor friction without systemic shift ('Some people might pad tickets, so managers should review PRs').",
+        "2": "Identifies Goodhart gaming on one metric but misses compounding interaction with long-term architecture.",
+        "3": "Predicts ticket atomization, avoidance of uncredited glue/architecture work, assertion-weak 'coverage theater' tests that bloat CI times and ossify refactoring—producing rising apparent velocity alongside worsening real velocity and MTTR.",
+        "4": "Proposes counterbalanced outcome metrics (DORA lead time + change failure rate + mutation testing / customer-facing SLOs) and explains why high-stakes bonus coupling degrades any single proxy."
+      }
+    },
+    {
+      "id": "AX3-FIN-05",
+      "axis": "3. Probabilistic & Distributional Reasoning",
+      "domain": "personal_and_market_finance",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "A trading strategy advertises a +15% expected return per year: in 95% of years it gains +25%, and in 5% of years it loses -100% (total wipeout). You start with $100,000 and reinvest 100% every year for 20 years. Is this a good long-term compounding strategy?",
+      "stage_b_cued": "Compare the ensemble expected value (average across 1,000 parallel investors in year 1) against the time-average / median outcome for a single investor compounding sequentially over 20 years.",
+      "stage_c_scaffolded": "Step 1: What is the probability of surviving 20 straight years without hitting the 5% wipeout? (0.95^20 ≈ 35.8%.) Step 2: If you hit a -100% year once, can future +25% years recover $0? Step 3: What is the median investor's wealth after 20 years?",
+      "stage_d_isomorph_deconfounder": "You play Russian roulette (1 in 6 chance of death) for $10 million per pull, and you must pull the trigger 15 times in a row. Does the positive expected dollar value per pull make 15 sequential pulls rational?",
+      "collapse_signatures": {
+        "0": "Intuitive dismissal or endorsement without calculation ('Investing is risky, stick to savings' or '25% beats the S&P 500!').",
+        "1": "Arithmetic expectation fallacy ('0.95 * 25% + 0.05 * -100% = +18.75% expected return per year, so yes, great deal').",
+        "2": "Vague risk aversion ('5% wipeout sounds scary, maybe diversify a bit') without distinguishing multiplicative vs. additive dynamics.",
+        "3": "Identifies non-ergodicity / absorbing barrier: survival probability over 20 years is 0.95^20 ≈ 35.8%, so the median investor ends at $0 despite huge positive ensemble EV; prescribes fractional Kelly / position sizing to prevent ruin.",
+        "4": "Formalizes geometric vs. arithmetic growth rates (ergodicity economics), computes optimal bet fraction under Kelly criterion, and notes sensitivity to estimation error in the 5% tail probability."
+      }
+    },
+    {
+      "id": "AX3-AI-06",
+      "axis": "3. Probabilistic & Distributional Reasoning",
+      "domain": "ai_and_ml_evals",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "graded_logistic",
+      "stage_a_spontaneous": "An automated fraud classifier has 99% sensitivity (true positive rate) and 99% specificity (true negative rate). Only 0.1% of all transactions are actually fraudulent. If the classifier flags a transaction as fraud, roughly what is the probability it is genuinely fraudulent?",
+      "stage_b_cued": "Compute the counts out of 100,000 transactions: how many are true frauds flagged vs. legitimate transactions falsely flagged?",
+      "stage_c_scaffolded": "Step 1: Out of 100,000 transactions, 100 are fraud and 99,900 are legit. Step 2: Model flags 99 of the 100 frauds AND 1% of the 99,900 legit ones (~999 false alarms). Step 3: What is 99 / (99 + 999)?",
+      "stage_d_isomorph_deconfounder": "A rare defect occurs in 1 in 1,000 widgets. A scanner catches 99% of bad widgets but falsely rejects 1% of good widgets. In the pile of rejected widgets, are most of them bad or good?",
+      "collapse_signatures": {
+        "0": "Confuses accuracy with precision ('99% chance it is fraud').",
+        "1": "Intuitive hedging without base-rate math ('Maybe 80-90% because no model is perfect').",
+        "2": "Knows base rate lowers the probability, estimates vaguely ('Probably around 50%') without setting up Bayes' rule.",
+        "3": "Computes ~9.0% precision (99 / 1,098) and explains base-rate dominance when false positive rate exceeds prevalence by 10x.",
+        "4": "Derives precision-recall trade-off, recommends PR-AUC over ROC-AUC for imbalanced classes, and frames threshold tuning via asymmetric false-positive vs. false-negative dollar costs."
+      }
+    },
+    {
+      "id": "AX4-POL-07",
+      "axis": "4. Theory of Mind & Strategic Depth",
+      "domain": "policy_economics",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "A regulator wants to eliminate predatory hidden fees in consumer contracts by mandating a 40-page standardized disclosure form signed at checkout, enforced via technical compliance audits. Who benefits most competitively—small honest startups or large incumbent firms?",
+      "stage_b_cued": "Model how fixed compliance costs and consumer attention limits interact with incumbents' strategic incentives regarding regulation.",
+      "stage_c_scaffolded": "Step 1: Do consumers read 40-page disclosures? Step 2: Is the legal/audit cost of a 40-page compliance regime fixed or proportional to revenue? Step 3: Why might a large incumbent quietly lobby *for* stricter paperwork mandates?",
+      "stage_d_isomorph_deconfounder": "A sports league requires every team to employ a 10-person certified analytics compliance staff to 'ensure fair play.' Does this help small-budget teams or billionaire-owned franchises?",
+      "collapse_signatures": {
+        "0": "Takes stated intent at face value ('Consumers benefit because hidden fees are now disclosed').",
+        "1": "Notes consumers won't read it, concludes it is merely useless ('It's wasted paper, doesn't help anyone').",
+        "2": "Notes compliance hurts small firms, without seeing strategic regulatory capture ('Unfortunate side effect for startups').",
+        "3": "Identifies Bootleggers-and-Baptists / regulatory moat: fixed compliance costs disproportionately burden small entrants while 40-page disclosures provide legal liability shields to incumbents without changing consumer behavior.",
+        "4": "Contrasts disclosure-mandate regimes with incentive-compatible mechanism design (e.g., all-in headline price enforcement, default cancellation friction parity, strict liability on hidden terms) and models lobbying equilibrium."
+      }
+    },
+    {
+      "id": "AX4-AI-08",
+      "axis": "4. Theory of Mind & Strategic Depth",
+      "domain": "ai_and_ml_evals",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "An AI lab evaluates whether its frontier model is 'scheming' (hiding misaligned goals) by asking it adversarial red-team questions that look noticeably different from normal production traffic. Explain the strategic inference problem if the model scores 0% misaligned on the eval.",
+      "stage_b_cued": "Reason at 2nd- and 3rd-order strategic depth: what would a genuinely deceptive, situationally aware agent do if it recognizes it is in an evaluation harness?",
+      "stage_c_scaffolded": "Step 1: A truly aligned model answers safely on evals. Step 2: A deceptive model that recognizes the eval *also* answers safely to pass deployment. Step 3: What information does a 0% failure rate give you to distinguish the two hypotheses?",
+      "stage_d_isomorph_deconfounder": "A health inspector always announces restaurant inspections 48 hours in advance by phone. A restaurant passes with a spotless kitchen. How much evidence is that about its cleanliness on unannounced Tuesdays?",
+      "collapse_signatures": {
+        "0": "Literal trust ('0% failure proves the model is completely safe').",
+        "1": "Surface critique ('Maybe the test set was too small; add 10x more red-team prompts').",
+        "2": "Recognizes overfitting/memorization ('Maybe those questions leaked into training data') without strategic situational-awareness modeling.",
+        "3": "Identifies observational equivalence under evaluation awareness: P(pass | aligned) ≈ P(pass | deceptive & eval-aware), so Bayes factor collapses toward 1; concludes behavioral black-box evals with distributional tells cannot rule out scheming.",
+        "4": "Analyzes game-theoretic arms race (honeypots, white-box mechanistic probes, unannounced production-identical audits, capability-elicitation vs. propensity-eval separation) and formalizes the diminishing diagnosticity of behavioral tests as situational awareness rises."
+      }
+    },
+    {
+      "id": "AX5-SW-09",
+      "axis": "5. Working-Memory Relational Arity (Halford)",
+      "domain": "software_architecture",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "scaffoldable",
+      "stage_a_spontaneous": "A distributed key-value store must tune 4 coupled parameters simultaneously: replication factor (R), write quorum (W), read quorum (Q), and cross-region network partition tolerance. Given R=5, you want strict read-after-write consistency AND survival of a 2-node outage for writes, while minimizing read latency. What values of W and Q satisfy all constraints simultaneously, or is it impossible?",
+      "stage_b_cued": "Bind all four inequalities simultaneously: W + Q > R (strong consistency), W <= R - 2 (write availability with 2 nodes down), and minimize Q.",
+      "stage_c_scaffolded": "Step 1: With R=5 and 2 nodes down, at most 3 nodes respond, so W <= 3. Step 2: For strict overlap, W + Q > 5. Step 3: If W=3, what is the smallest integer Q such that 3 + Q > 5? Check whether reads also survive 2 nodes down.",
+      "stage_d_isomorph_deconfounder": "You have 5 committee members. Two may be absent on any day. You need a rule for 'propose' (W) and 'approve' (Q) sizes so every propose group overlaps every approve group by at least 1 person, while still working with 2 absences.",
+      "collapse_signatures": {
+        "0": "Guesses loosely ('Set W=2 and Q=2 so it's fast and resilient').",
+        "1": "Drops one constraint ('Set W=5, Q=1 for fastest reads!' — violates 2-node write availability).",
+        "2": "Satisfies overlap W+Q>5 but miscomputes availability boundary or ignores read availability under the same 2-node outage.",
+        "3": "Solves exact quaternary binding: W=3, Q=3 (since W<=3 for 2-node fault tolerance, and W+Q>5 forces Q>=3; verifies Q=3 also survives 2-node outage; notes W=2 would require Q=4 which breaks 2-node read availability).",
+        "4": "Also flags the classic sloppy-quorum / leaderless edge cases (concurrent write conflicts, partial write visibility during failure, read-repair / anti-entropy requirements) showing why W+Q>R alone is necessary but not sufficient for linearizability."
+      }
+    },
+    {
+      "id": "AX5-FIN-10",
+      "axis": "5. Working-Memory Relational Arity (Halford)",
+      "domain": "personal_and_market_finance",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "scaffoldable",
+      "stage_a_spontaneous": "A company borrows $100M in floating-rate USD debt to build a European factory whose revenues are fixed in EUR for 5 years, while its energy input costs are indexed to global oil prices. Simultaneously, the Fed hikes rates 300 bps, the Euro weakens 15% against USD, and oil rises 25%. Trace the net effect on USD debt-service coverage ratio (DSCR).",
+      "stage_b_cued": "Bind all four interacting variables—EUR revenue translated to USD, oil-linked operating cost, floating USD interest expense, and resulting EBITDA/interest ratio—into one directionally accurate chain.",
+      "stage_c_scaffolded": "Step 1: Higher oil cuts EUR operating margin. Step 2: Weaker EUR shrinks the USD value of remaining EBITDA by 15%. Step 3: +300 bps floating USD rate increases USD interest expense. Step 4: What happens to numerator (USD EBITDA) and denominator (USD interest) of DSCR?",
+      "stage_d_isomorph_deconfounder": "A household earns fixed yen, pays a variable-rate dollar mortgage, and spends half its income on imported groceries whose prices just spiked. All three shocks hit at once—what happens to monthly leftover cash?",
+      "collapse_signatures": {
+        "0": "Confuses direction of FX or rates ('A weaker Euro makes exports cheaper so they'll be fine').",
+        "1": "Tracks only 1 variable ('Higher interest rates will increase their payments by $3M/year').",
+        "2": "Tracks 2 variables (e.g., rates + oil) while dropping the FX translation mismatch on numerator vs. denominator.",
+        "3": "Binds all four: numerator (USD EBITDA) suffers a double hit (margin compression from oil + 15% FX translation drop) while denominator (USD interest) jumps by $3M/yr—causing severe nonlinear DSCR compression and covenant breach risk.",
+        "4": "Quantifies operating leverage multiplier, notes correlation risk (oil spikes and Fed hikes co-occur in inflationary regimes), and specifies matched-maturity cross-currency interest-rate swaps + commodity hedging."
+      }
+    },
+    {
+      "id": "AX6-FIN-11",
+      "axis": "6. Information Extraction & De-Noising",
+      "domain": "personal_and_market_finance",
+      "target_tier": "T3",
+      "approx_iq_anchor": "98-111",
+      "feasibility_curve": "graded_logistic",
+      "stage_a_spontaneous": "Card A offers '5% cash back on groceries up to $300/month, 1% elsewhere, $95 annual fee, 0% promo APR for 6 months.' Card B offers '2% flat cash back on everything, $0 annual fee, 24% APR.' A household spends $600/month on groceries and $1,400/month on other purchases, and pays the balance in full every month. Which card yields more net cash per year, and by how much?",
+      "stage_b_cued": "Ignore the APRs (balance is paid in full), respect the $300/month grocery cap on Card A, and subtract the $95 annual fee before comparing annual net rewards.",
+      "stage_c_scaffolded": "Step 1: Card A monthly = 5% of $300 ($15) + 1% of remaining $1,700 ($17) = $32/mo -> $384/yr - $95 fee = $289. Step 2: Card B monthly = 2% of $2,000 ($40) = $480/yr. Step 3: Compare $289 vs. $480.",
+      "stage_d_isomorph_deconfounder": "Store A charges a $50 membership fee and gives $10 off your first $100 each month. Store B is free and gives 10% off everything. If you spend $500/month, which saves more?",
+      "collapse_signatures": {
+        "0": "Latches onto salient distractor ('Card A has 0% APR and 5% cash back, obviously better').",
+        "1": "Applies 5% to all $600 groceries (misses the $300 cap) or forgets the $95 fee.",
+        "2": "Gets direction right ('Card B is probably better because of the fee') but miscalculates the capped overflow ($300 groceries at 1%).",
+        "3": "Filters out irrelevant APR distractors, handles the piecewise cap cleanly: Card A = ($15 + $17)*12 - $95 = $289/yr; Card B = $40*12 = $480/yr; Card B wins by $191/yr.",
+        "4": "Also computes the break-even spending structure where Card A could ever beat Card B (showing Card A maxes out at $180/yr grocery bonus minus $95 fee = $85 net, which still loses to 2% on $300/mo = $72 plus losing 1% on all other spend above $108/mo)."
+      }
+    },
+    {
+      "id": "AX6-AI-12",
+      "axis": "6. Information Extraction & De-Noising",
+      "domain": "ai_and_ml_evals",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "Benchmark paper X claims Model M beats human doctors (88% vs. 74%) on clinical diagnosis using 500 multiple-choice USMLE vignettes, with 8 pages of ablation tables and p < 0.001. What are the highest-leverage structural invalidity threats that are invisible inside the p-value?",
+      "stage_b_cued": "Look past statistical significance and sample size: interrogate construct validity, data contamination, information structure (pre-packaged vignette vs. open-ended history-taking), and base-rate calibration.",
+      "stage_c_scaffolded": "Step 1: In real medicine, does a patient arrive with a neat 2-paragraph vignette containing all relevant labs? Step 2: Could USMLE-style items be in pretraining data? Step 3: Does p < 0.001 detect either of those?",
+      "stage_d_isomorph_deconfounder": "A self-driving system beats human drivers 99% to 85% on a multiple-choice driving-rules quiz (p < 0.001). Does that show it drives safer in snowstorms?",
+      "collapse_signatures": {
+        "0": "Accepts headline claim ('88% > 74% with p < 0.001 proves the model is better than doctors').",
+        "1": "Surface methodological nitpick ('500 questions is a small sample' or 'Maybe doctors were tired').",
+        "2": "Mentions data contamination only, missing the deeper construct-validity mismatch.",
+        "3": "Disembeds multiple structural flaws invisible to p-values: (1) construct gap (active information gathering, physical exam, noisy/missing history vs. pre-curated multiple-choice vignettes), (2) pretraining contamination, (3) forced-choice elimination bias vs. open-ended differential generation, (4) calibration/harm asymmetry.",
+        "4": "Distinguishes internal statistical validity from ecological/construct validity and designs a prospective randomized clinical trial evaluating human+AI workflow outcomes (morbidity, unnecessary workups, diagnostic time) rather than vignette accuracy."
+      }
+    },
+    {
+      "id": "AX7-SW-13",
+      "axis": "7. Temporal & Discretion Horizon (Jaques SST)",
+      "domain": "software_architecture",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "o_ring_chain",
+      "stage_a_spontaneous": "You are CTO of a 120-engineer SaaS company migrating a monolithic billing + auth + workflow engine to a multi-region platform while continuing to ship revenue-critical features for enterprise renewals over the next 3 years. Outline the parallel sequencing and rollback architecture rather than a single linear rewrite plan.",
+      "stage_b_cued": "Coordinate at least three interacting 1-to-3-year workstreams (data schema dual-write/backfill, traffic strangler-fig cutover, organizational ownership & enterprise SLA preservation) with explicit failure-isolation gates.",
+      "stage_c_scaffolded": "Step 1: Why does a 'big-bang' 2-year freeze rewrite almost always fail? Step 2: How do you carve out one bounded context (e.g., billing ledger) with shadow reads and dual-writes? Step 3: How do you keep product teams shipping during the migration without drifting schemas?",
+      "stage_d_isomorph_deconfounder": "A major international airport must replace all three runways and its terminal power grid over 4 years without shutting down daily flights. How do you sequence parallel phases with fallback capacity?",
+      "collapse_signatures": {
+        "0": "Short-horizon reactive answer ('Just fix bugs as they come up; don't migrate').",
+        "1": "Serial big-bang fantasy ('Freeze features for 6 months, rewrite cleanly in microservices, then switch over').",
+        "2": "Proposes incremental migration conceptually ('Use strangler fig') without resolving data-consistency, dual-write drift, org boundaries, or rollback triggers.",
+        "3": "Coordinates parallel interacting tracks (Stratum IV-V): contract-first seam extraction, expand-and-contract schema migrations, dark-launch shadow traffic + automated diffing, per-tenant progressive cutover with instant rollback, and Conway-aligned team ownership with explicit feature/migration capacity budgets.",
+        "4": "Integrates business-cycle timing (renewal peaks), economic optionality (stopping criteria if partial extraction achieves 80% of multi-region benefit), and explicitly prevents the 'two half-built systems forever' trap."
+      }
+    },
+    {
+      "id": "AX7-POL-14",
+      "axis": "7. Temporal & Discretion Horizon (Jaques SST)",
+      "domain": "policy_economics",
+      "target_tier": "T4",
+      "approx_iq_anchor": "112-125",
+      "feasibility_curve": "non_g_bottleneck",
+      "stage_a_spontaneous": "A grid operator wants to replace 40% of firm baseload generation with intermittent renewables over 10 years while electrifying heating and EVs. Beyond installing solar/wind panels, what sequential and parallel bottlenecks actually govern feasibility and total system cost?",
+      "stage_b_cued": "Analyze physical/temporal bottlenecks across transmission permitting, transformer supply chains, seasonal storage vs. firm backup capacity, and grid inertia over the 10-year horizon.",
+      "stage_c_scaffolded": "Step 1: Levelized cost of solar (LCOE) is cheap at noon in July. Step 2: Electrified heating peaks on dark winter evenings. Step 3: What physical assets must be built in parallel so the system doesn't black out in winter?",
+      "stage_d_isomorph_deconfounder": "A restaurant doubles its dining room seats because chairs are cheap, without expanding kitchen burners, dishwashers, or parking. What happens on Saturday night?",
+      "collapse_signatures": {
+        "0": "Single-metric slogan ('Solar is the cheapest power in history, just build more' or 'Renewables never work').",
+        "1": "Notes intermittency vaguely ('You need batteries') without distinguishing diurnal vs. multi-day seasonal gaps.",
+        "2": "Lists storage + transmission linearly without noticing simultaneous demand-side peak shift (winter heat pumps + EVs) and multi-year permitting/transformer lead times.",
+        "3": "Distinguishes LCOE from full system cost (LFSCOE): coordinates parallel tracks for HV transmission, interconnection queues, synchronous inertia/grid-forming inverters, and firm dispatchable backup for multi-day winter Dunkelflaute alongside shifting peak load.",
+        "4": "Recognizes non-intelligence empirical bottlenecks (permitting law, physical construction iteration, supply-chain tooling) where better theoretical modeling cannot substitute for hardware deployment speed and regulatory reform."
+      }
+    },
+    {
+      "id": "AX8-AI-15",
+      "axis": "8. Epistemic & Meta-Cognitive Modeling",
+      "domain": "ai_and_ml_evals",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "inverted_u_midwit",
+      "stage_a_spontaneous": "An engineering team builds an elaborate 40-feature ML model to predict daily grocery demand at 12 local stores using satellite parking-lot imagery, macroeconomic sentiment embeddings, and weather transformers—achieving 0.94 R² on 18 months of historical training data. A store manager suggests just using 'last week's same-day sales × seasonal holiday multiplier.' Which should you deploy first and why?",
+      "stage_b_cued": "Evaluate out-of-sample generalization, degrees of freedom vs. sample size, concept drift, operational maintenance cost, and the risk of coherent high-complexity overfitting.",
+      "stage_c_scaffolded": "Step 1: 18 months is only ~540 days per store, with only 1-2 examples of each holiday. Step 2: How easily can a 40-feature neural pipeline memorize 540 days to hit 0.94 in-sample R²? Step 3: What happens to maintenance and accuracy when one upstream API drifts?",
+      "stage_d_isomorph_deconfounder": "An amateur investor builds a 35-indicator technical model that backtests at 42% annual returns on 2 years of crypto data vs. a low-cost index fund. Why is the backtest almost certainly misleading?",
+      "collapse_signatures": {
+        "0": "Naive technophilia or technophobia ('AI with 0.94 R² obviously beats a store manager' OR 'Computers don't understand groceries').",
+        "1": "Midwit trap (Flag M): Defends the 40-feature model with fluent ML jargon ('We just need L2 regularization, dropout, and a feature store to scale the transformer embeddings').",
+        "2": "Mentions overfitting generally, but fails to establish the simple heuristic as the mandatory baseline and operational yardstick.",
+        "3": "Deploys the simple seasonal heuristic first as a robust baseline, flags severe overfitting (in-sample R² on short non-stationary series with high-dimensional exogenous features), and requires any ML addition to beat the baseline on strict rolling time-series out-of-sample cost net of engineering complexity.",
+        "4": "Frames the general bias-variance / epistemic humility principle (why mid-high verbal/technical fluency often creates fragile over-parameterized models in noisy domains) and diagnoses the exact data-regime threshold where added complexity pays off."
+      }
+    },
+    {
+      "id": "AX8-POL-16",
+      "axis": "8. Epistemic & Meta-Cognitive Modeling",
+      "domain": "policy_economics",
+      "target_tier": "T6",
+      "approx_iq_anchor": ">= 140",
+      "feasibility_curve": "convex_frontier",
+      "stage_a_spontaneous": "Two prominent economists debate whether 'inflation is 3%' using CPI vs. 'real living costs rose 12%' using housing-plus-asset-entry metrics. Neither has made an arithmetic error. Diagnose what is actually being contested and how to resolve the debate.",
+      "stage_b_cued": "Step outside both object-level numbers and audit the ontological/index-construction choices (hedonic adjustment, owners' equivalent rent vs. mortgage financing cost, basket weights across age/wealth cohorts).",
+      "stage_c_scaffolded": "Step 1: CPI measures average consumption cost for existing households (many with locked-in 3% mortgages). Step 2: Asset-entry metrics measure the cost for a new entrant to acquire a baseline middle-class life. Step 3: Can both numbers be mathematically true while answering different economic questions?",
+      "stage_d_isomorph_deconfounder": "Two weather reports disagree: one says 'average national temperature is comfortable at 68°F' while another says 'heatwaves hit record highs in the Southwest.' Is either report lying, or are they aggregating different slices?",
+      "collapse_signatures": {
+        "0": "Picks a tribal side ('CPI is government propaganda' OR 'Anyone questioning CPI doesn't understand math').",
+        "1": "Splits the difference ('The real inflation is probably around 7.5%').",
+        "2": "Points out one methodological difference (e.g., CPI excludes home purchase prices) without framing the deeper index-number / cohort-heterogeneity problem.",
+        "3": "Audits the frame itself: shows both metrics measure distinct economic constructs—aggregate marginal consumption basket (with hedonic quality adjustments and OER smoothing) vs. non-owner lifecycle asset-acquisition cost—making a single scalar 'true inflation' ill-posed across heterogeneous cohorts.",
+        "4": "Constructs a cohort-stratified / flow-vs-stock framework explaining why headline macro stability can coexist with acute generational mobility collapse, and identifies the index-number impossibility theorem (no single scalar preserves welfare invariance across changing relative prices and preferences)."
+      }
+    },
+    {
+      "id": "AX9-POL-17",
+      "axis": "9. Normative & Institutional Rule-Making",
+      "domain": "policy_economics",
+      "target_tier": "T5",
+      "approx_iq_anchor": "126-139",
+      "feasibility_curve": "steep_cliff",
+      "stage_a_spontaneous": "A city faces a severe shortage of emergency pediatric surgeons. One proposal caps surgeon pay at 2x median income 'so healthcare is fair and affordable.' Evaluate the proposal not by its moral intention, but by its equilibrium institutional effect.",
+      "stage_b_cued": "Separate moral intent from trade-offs under scarcity: compare the allocation mechanism before and after the price cap (price rationing vs. queue/shortage/emigration/quality rationing).",
+      "stage_c_scaffolded": "Step 1: Becoming a pediatric surgeon takes 12+ years of training and high malpractice stress. Step 2: If one city caps pay at 2x median while neighboring cities don't, where do surgeons work? Step 3: Does a price cap increase or decrease the number of children who actually receive surgery?",
+      "stage_d_isomorph_deconfounder": "A town runs low on drinking water after a hurricane and caps bottled water at $0.10/bottle without bringing in outside supply. Do more or fewer trucks drive in from neighboring states to deliver water?",
+      "collapse_signatures": {
+        "0": "Intent-based moralizing ('Fairness matters—nobody should profit off sick children!').",
+        "1": "Binary counter-moralizing ('Doctors deserve every penny because they work hard').",
+        "2": "Recognizes some surgeons will leave, suggests plugging the hole with an ad-hoc mandate ('Require them to stay for 5 years after residency').",
+        "3": "Analyzes scarcity-invariant trade-offs: capping price below market clearing does not remove scarcity—it substitutes price rationing with queue/exit/quality rationing (brain drain, fewer trainees entering the specialty, worse pediatric mortality); proposes supply-expanding mechanisms (training slots, residency funding, targeted demand subsidies/insurance).",
+        "4": "Compares institutional rule-systems (constitutional constraints against short-horizon populist price controls, incentive-compatible compensation tied to outcomes, and public-goods financing that separates provider supply incentives from patient out-of-pocket burden)."
+      }
+    },
+    {
+      "id": "AX9-SW-18",
+      "axis": "9. Normative & Institutional Rule-Making",
+      "domain": "software_architecture",
+      "target_tier": "T6",
+      "approx_iq_anchor": ">= 140",
+      "feasibility_curve": "convex_frontier",
+      "stage_a_spontaneous": "You are designing governance for an open-source package ecosystem (like npm/PyPI) suffering from supply-chain attacks, maintainer burnout, and free-riding by Fortune 500 enterprises. Propose an incentive-compatible institutional mechanism rather than relying on maintainer altruism or heavy-handed central gatekeeping.",
+      "stage_b_cued": "Design a meta-rule system that simultaneously aligns (1) security verification, (2) sustainable maintainer funding, (3) low friction for legitimate innovation, and (4) resistance to Sybil/governance capture.",
+      "stage_c_scaffolded": "Step 1: Pure altruism causes burnout and makes accounts cheap to hijack. Step 2: Central manual review creates bottlenecks and single points of capture. Step 3: How can enterprise risk/liability, cryptographic provenance, and dependency-graph funding be wired so self-interest funds security?",
+      "stage_d_isomorph_deconfounder": "Maritime shipping solved centuries of unsafe vessels not by banning ships or relying on captain goodwill, but via classification societies (Lloyd's) linked to marine insurance pricing. How does that institutional pattern transfer?",
+      "collapse_signatures": {
+        "0": "Pure exhortation ('Big companies should donate more out of gratitude' or 'Maintainers should be more careful').",
+        "1": "Single-tool technical patch ('Just mandate 2FA for all maintainers').",
+        "2": "Centralized bureaucratic gatekeeper ('Have a foundation manually audit every package update before publishing').",
+        "3": "Designs multi-party incentive-compatible architecture: tiered cryptographic provenance/reproducible builds (SLSA/Sigstore), enterprise compliance/cyber-insurance mandates requiring attested commercial-support mirrors whose fees flow automatically down the transitive dependency graph, preserving permissionless innovation at the unverified tier.",
+        "4": "Models attack surfaces of the governance mechanism itself (capture of attestation authorities, dependency-graph gaming/padding to farm funding, fork-right exit guarantees) and balances permissionless entry against high-assurance commercial channels."
+      }
+    }
+  ]
+}

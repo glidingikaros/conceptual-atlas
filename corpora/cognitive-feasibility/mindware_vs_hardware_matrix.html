@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cross-Domain Mindware vs. Hardware Audit Matrix (T3–T5 Collapses)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground);
+    line-height: 1.35;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    width: 100%;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 13px 15px;
+  }
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+    margin: 0;
+  }
+  .panel-sub {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    margin: 0;
+  }
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .flt-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--border);
+    background: var(--secondary);
+    color: var(--muted-foreground);
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-size: 9.8px;
+    font-weight: 500;
+    padding: 3.5px 7px;
+    border-radius: calc(var(--radius, 10px) - 4px);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .flt-btn.active {
+    color: var(--foreground);
+    font-weight: 600;
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 16%, var(--secondary));
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  .axis-label {
+    font-size: 9.5px;
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+  .axis-title {
+    font-size: 10px;
+    fill: var(--muted-foreground);
+    font-weight: 500;
+  }
+  .grid-line {
+    stroke: var(--border);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+    opacity: 0.7;
+  }
+  .zone-title {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+  .zone-sub {
+    font-size: 8.6px;
+    fill: var(--muted-foreground);
+  }
+  .pt-num {
+    font-size: 8px;
+    font-weight: 700;
+    fill: var(--card);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    pointer-events: none;
+  }
+  .pt-lbl {
+    font-size: 8.4px;
+    font-weight: 500;
+    fill: var(--foreground);
+    pointer-events: none;
+  }
+  .pt-group {
+    cursor: pointer;
+  }
+  .inspector {
+    margin-top: 8px;
+    padding: 9px 11px;
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius, 10px) - 3px);
+    font-size: 10.5px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .insp-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .badge {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 9.6px;
+    font-weight: 600;
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--foreground);
+    margin-right: 5px;
+  }
+  .pill-stat {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 9.6px;
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--foreground);
+  }
+  .q-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  @media (max-width: 560px) {
+    .q-grid { grid-template-columns: 1fr; }
+  }
+  .q-card {
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius, 10px) - 3px);
+    padding: 9px 10px;
+  }
+  .q-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .q-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.6px;
+    font-weight: 700;
+    color: var(--foreground);
+  }
+  .q-tag {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 9px;
+    color: var(--muted-foreground);
+  }
+  .q-body {
+    font-size: 10px;
+    color: var(--muted-foreground);
+    line-height: 1.35;
+  }
+  .q-body b {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+<div class="stack">
+
+  <!-- MAIN 2D ELASTICITY QUADRANT PLOT -->
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2 class="panel-title">Cross-Domain "Mindware vs. Hardware" Elasticity Matrix (24 T3&ndash;T5 Collapses)</h2>
+        <p class="panel-sub">Click or hover any collapse node to inspect root mechanism, wrong fix &amp; optimal intervention</p>
+      </div>
+      <div class="filter-bar" id="filterBar"></div>
+    </div>
+    <div style="width:100%; height:410px;">
+      <svg id="matrixSvg" viewBox="0 0 680 410" height="410"></svg>
+    </div>
+    <div class="inspector" id="inspector"></div>
+  </section>
+
+  <!-- 4-QUADRANT INTERVENTION PLAYBOOK -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title">Four-Regime Intervention Playbook (Matching Fix to Root Bottleneck)</h2>
+      <p class="panel-sub">Avoiding the twin errors of lecturing hardware cliffs or building checklists for adversarial/fluid cliffs</p>
+    </div>
+    <div class="q-grid">
+      <div class="q-card">
+        <div class="q-hdr">
+          <span class="q-title"><span class="dot" style="background:var(--chart-2)"></span>Q1 &middot; Teachable Mindware Gaps</span>
+          <span class="q-tag">&tau; High &middot; &Delta;<sub>E</sub> Mod&ndash;High</span>
+        </div>
+        <div class="q-body"><b>Mechanism:</b> Capable hardware missing a compact schema (natural frequencies, opportunity cost, denominator check). <b>Fix:</b> Short explicit mindware training + clean templates.</div>
+      </div>
+      <div class="q-card">
+        <div class="q-hdr">
+          <span class="q-title"><span class="dot" style="background:var(--chart-1)"></span>Q2 &middot; WM / O-Ring Hardware Cliffs</span>
+          <span class="q-tag">&tau; Low &middot; &Delta;<sub>E</sub> High</span>
+        </div>
+        <div class="q-body"><b>Mechanism:</b> Parallel arity ceiling (r &gt; B<sub>i</sub>) or unforgiving serial chain (p<sup>k</sup>). Lectures fail. <b>Fix:</b> Compress into tools, wizards, checklists, 3D UIs, &amp; poka-yoke guardrails.</div>
+      </div>
+      <div class="q-card">
+        <div class="q-hdr">
+          <span class="q-title"><span class="dot" style="background:var(--chart-3)"></span>Q3 &middot; Disposition &amp; Midwit Traps (I / M)</span>
+          <span class="q-tag">&theta;<sub>3</sub> Pass &middot; &theta;<sub>4</sub> Revert</span>
+        </div>
+        <div class="q-body"><b>Mechanism:</b> Hardware passes neutral Stage D, yet reverts under tribal outrage, rush, or over-abstracted models. <b>Fix:</b> Pre-commitments, locked holdouts, decoupled bonuses, skin-in-the-game.</div>
+      </div>
+      <div class="q-card">
+        <div class="q-hdr">
+          <span class="q-title"><span class="dot" style="background:var(--chart-5)"></span>Q4 &middot; Irreducible Fluid / Recursive Cliffs</span>
+          <span class="q-tag">&tau; Low &middot; &Delta;<sub>E</sub> Low</span>
+        </div>
+        <div class="q-body"><b>Mechanism:</b> Spontaneous &theta;<sub>4</sub> scope scaling, adversarial &theta;<sub>5</sub> ToM, frame auditing &amp; T6&rarr;T2 compression. <b>Fix:</b> Steiner discretionary routing (T5&ndash;T6 at seams) + compile outputs into Q2 tools.</div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  const QMETA = {
+    Q1: { name: "Q1 Mindware",    color: "var(--chart-2)" },
+    Q2: { name: "Q2 WM/Tool",     color: "var(--chart-1)" },
+    Q3: { name: "Q3 Disposition", color: "var(--chart-3)" },
+    Q4: { name: "Q4 Fluid Cliff", color: "var(--chart-5)" }
+  };
+
+  // 24 Canonical T3-T5 Collapses: x = Scaffold/Tool Elasticity (0..10), y = Wild Training Elasticity (0..10)
+  // Carefully spaced callout offsets (dx, dy, anchor) for zero overlap
+  const ITEMS = [
+    // Q1 — Teachable Mindware
+    { id: "01", q: "Q1", tier: "T4", dom: "06 · Prob", x: 9.0, y: 8.2, short: "Base-Rate Bayes", dx: -11, dy: 3, anc: "end",
+      full: "Base-Rate Neglect (99% classifier -> 9% precision)",
+      diag: "Missing natural-frequency mindware on capable hardware.",
+      fix: "Reframe into natural frequencies ('100 of 100,000...') + precision-recall calculators." },
+    { id: "02", q: "Q1", tier: "T3–4", dom: "10,21 · C/G", x: 7.3, y: 7.9, short: "Sunk / Opp Cost", dx: -11, dy: 3, anc: "end",
+      full: "Sunk-Cost & Opportunity-Cost Blindness",
+      diag: "Missing explicit forward-looking reset heuristic.",
+      fix: "Install 'would I buy this today from cash?' rule + pre-registered kill criteria." },
+    { id: "03", q: "Q1", tier: "T3", dom: "07 · Scale", x: 8.4, y: 9.1, short: "Rel vs Abs %", dx: -11, dy: 3, anc: "end",
+      full: "Relative % vs. Percentage-Point Risk Confusion",
+      diag: "Salient relative-% framing tricks untrained readers.",
+      fix: "Mandate absolute risk ('2 in 1,000 -> 1 in 1,000') & NNT reporting." },
+    { id: "04", q: "Q1", tier: "T4", dom: "06 · Prob", x: 5.5, y: 7.8, short: "Survivorship Bias", dx: -11, dy: 3, anc: "end",
+      full: "Survivorship & Missing-Denominator Bias (Wald's Bombers)",
+      diag: "Pure conceptual mindware lens; tools alone can't spot unrecorded zeros.",
+      fix: "Teach canonical 'where is the unseen denominator?' audit habit." },
+    { id: "05", q: "Q1", tier: "T3–4", dom: "05 · Causal", x: 4.9, y: 6.8, short: "3-Node Confounder", dx: -11, dy: 3, anc: "end",
+      full: "Simple Confounder Neglect (Correlation != Cause)",
+      diag: "Installable 3-node DAG habit on neutral data.",
+      fix: "Teach 'what third variable Z causes both X and Y?' before acting on correlations." },
+    { id: "06", q: "Q1", tier: "T3", dom: "03 · DeNoise", x: 9.3, y: 6.7, short: "Piecewise Fees", dx: -11, dy: 3, anc: "end",
+      full: "Piecewise Cap / Fee / APR Distractor Capture",
+      diag: "Extraneous formatting complexity + basic arithmetic framing.",
+      fix: "Standardized annual net-cash comparison UIs & APR-stripping checklists." },
+
+    // Q2 — WM / O-Ring Hardware Cliffs (Compress into Tools/UIs)
+    { id: "07", q: "Q2", tier: "T4", dom: "01 · Arity", x: 9.2, y: 2.9, short: "4-Var Arity (R,W,Q)", dx: -11, dy: 3, anc: "end",
+      full: "Quaternary Constraint Binding (Quorums R,W,Q; FX+Rate+Oil DSCR)",
+      diag: "Hard parallel working-memory ceiling (r=4 > B_i); lectures barely move live error rates.",
+      fix: "Compile into interactive constraint-solver sheets, type checks & stress matrices." },
+    { id: "08", q: "Q2", tier: "T3–4", dom: "08,20 · B/G", x: 9.4, y: 1.6, short: "O-Ring 15-Step", dx: -11, dy: 3, anc: "end",
+      full: "O-Ring Multi-Step Compliance Chain (p^k cascade)",
+      diag: "Multiplicative fragility under fatigue; exhorting care fails.",
+      fix: "Hard-gated checklists, CI/CD automated checks & poka-yoke defaults." },
+    { id: "09", q: "Q2", tier: "T4", dom: "03 · DeNoise", x: 8.6, y: 3.7, short: "Nested EOB/Tax", dx: -11, dy: 3, anc: "end",
+      full: "Multi-Document Nested Exception Parsing (EOBs, Tax, EULAs)",
+      diag: "Simultaneous cross-clause working-memory overload.",
+      fix: "Serialize into branching decision-tree wizards & deterministic rule engines." },
+    { id: "10", q: "Q2", tier: "T4", dom: "08 · Horizon", x: 7.7, y: 4.3, short: "Stock-Flow Lag", dx: -11, dy: 3, anc: "end",
+      full: "Stock-Flow & Supply-Chain Lag Oscillation (Bathtub / Beer Game)",
+      diag: "Dynamic mental integration fails even for STEM grads.",
+      fix: "Live stock-flow dashboards & automated damped reorder controllers." },
+    { id: "11", q: "Q2", tier: "T4", dom: "06,07 · B", x: 8.5, y: 4.9, short: "Multiplicative Ruin", dx: -11, dy: 3, anc: "end",
+      full: "Exponential & Multiplicative Ruin Underestimation (0.95^20 / Kelly)",
+      diag: "Human magnitude intuition stays linear; arithmetic EV misleads.",
+      fix: "Embed hard fractional-Kelly position caps & median-path Monte Carlo sims." },
+    { id: "12", q: "Q2", tier: "T4", dom: "15 · Spatial", x: 7.1, y: 2.8, short: "3D CAD / Slicing", dx: -11, dy: 3, anc: "end",
+      full: "3D Cross-Section & Mirrored Laparoscopic Kinematics",
+      diag: "Visuospatial hardware bottleneck (Gv); verbal instruction transfers poorly.",
+      fix: "3D CAD rendering, AR surgical overlays & robotic fulcrum inversion." },
+    { id: "13", q: "Q2", tier: "T3–4", dom: "20 · Exec", x: 7.0, y: 1.5, short: "Vigilance / Switch", dx: -11, dy: 3, anc: "end",
+      full: "Vigilance Decrement & Context-Switch Thrashing",
+      diag: "Prefrontal tonic attention & switching-residue hardware limit.",
+      fix: "Notification batching, automated anomaly alarms & persistent goal-stack trackers." },
+
+    // Q3 — Disposition & Contaminated Mindware (Incentives & Feedback Hygiene)
+    { id: "14", q: "Q3", tier: "T4–5", dom: "11 · Norm", x: 3.9, y: 3.9, short: "Sacred Price Caps", dx: 11, dy: 3, anc: "start",
+      full: "Sacred-Value Rationing Blindness (Surgeon Pay Cap / Rent Control)",
+      diag: "Motivated suppression (Flag I): passes neutral water/ticket isomorph, collapses under moral salience.",
+      fix: "Depoliticized mechanism framing & constitutional pre-commitments." },
+    { id: "15", q: "Q3", tier: "T4", dom: "05,10 · B/C", x: 5.1, y: 4.4, short: "Goodhart Gaming", dx: 11, dy: 3, anc: "start",
+      full: "Goodhart Metric Gaming & Bonus Collapse (Jira + Coverage %)",
+      diag: "Leaders know Goodhart conceptually yet still attach high-stakes pay to single proxies.",
+      fix: "Decouple bonuses from noisy proxies; pair counterbalanced outcome SLOs." },
+    { id: "16", q: "Q3", tier: "T4–5", dom: "13 · Meta", x: 5.3, y: 3.5, short: "Midwit Overfit (M)", dx: 11, dy: 3, anc: "start",
+      full: "Midwit Over-Abstraction / Backtest Overfit (40-feature ML vs. heuristic)",
+      diag: "Contaminated mindware (Flag M): high fluency rationalizes noise.",
+      fix: "Mandatory naive-baseline hurdle + cryptographically locked out-of-sample holdouts." },
+    { id: "17", q: "Q3", tier: "T3–4", dom: "24 · Hybrid", x: 5.7, y: 5.1, short: "AI Automation Bias", dx: 11, dy: 3, anc: "start",
+      full: "Blind AI Automation Bias (Midwit-at-Scale Rubber-Stamping)",
+      diag: "Fluent outputs lull System-2 verification into cognitive miserliness.",
+      fix: "Automated test harnesses, forced adversarial diffing & provenance checks." },
+    { id: "18", q: "Q3", tier: "T4", dom: "21,22 · G", x: 4.1, y: 4.8, short: "Stress CRT Lures", dx: -11, dy: 3, anc: "end",
+      full: "Live System-1 Lure Capture Under Stress / Rush / Ego Threat",
+      diag: "Cortisol shaves 0.5\u20131.5\u03C3 off live executive override.",
+      fix: "Mandatory cooling-off delays, automated stop-losses & START triage cards." },
+
+    // Q4 — Irreducible Fluid / Recursive / Generative Cliffs (Route Talent + Downward Compile)
+    { id: "19", q: "Q4", tier: "T4–5", dom: "04 · Scope", x: 3.3, y: 2.7, short: "Spont. Aggregate", dx: 11, dy: 3, anc: "start",
+      full: "Spontaneous Aggregate / Composition Collapse (Eriksen's Axis at \u03B8\u2084)",
+      diag: "Can verify worked auction examples (\u03B8\u2081), yet collapses unprompted in wild discourse.",
+      fix: "Route systems thinkers to policy/arch design; publish concrete visual clearing proofs." },
+    { id: "20", q: "Q4", tier: "T5", dom: "04,05 · A/B", x: 3.0, y: 1.7, short: "Coupled Loops", dx: 11, dy: 3, anc: "start",
+      full: "Coupled Multi-Loop Equilibrium Blindness (Demographics \u2194 Housing \u2194 Fiscal)",
+      diag: "Exceeds parallel arity & linear mindware; delayed feedback prevents trial-and-error learning.",
+      fix: "Dedicated T5\u2013T6 specialist modeling + long-horizon constitutional fiscal rules." },
+    { id: "21", q: "Q4", tier: "T5", dom: "09,10 · C", x: 2.4, y: 2.4, short: "Advers. ToM (\u03B8\u2085)", dx: -11, dy: -4, anc: "end",
+      full: "Evaluation-Aware Adversarial Scheming & 3rd-Order ToM",
+      diag: "Checklists get gamed by adaptive adversaries (Red-Queen drift).",
+      fix: "Dedicated red-team specialists, unannounced audits & white-box mechanistic probes." },
+    { id: "22", q: "Q4", tier: "T5", dom: "02,18 · A/F", x: 3.4, y: 0.9, short: "Cue-Free Isomorph", dx: 11, dy: 3, anc: "start",
+      full: "Far Cue-Free Structural Isomorphism Discovery",
+      diag: "Cannot cue someone to notice an unprompted structural analogy across fields.",
+      fix: "Use AI retrieval for candidate analogies, routed to high-Gf verifiers." },
+    { id: "23", q: "Q4", tier: "T5–6", dom: "03,13 · A/D", x: 1.9, y: 3.1, short: "Frame / Index Audit", dx: 11, dy: 3, anc: "start",
+      full: "Ontological & Construct-Validity Frame Auditing (CPI vs. Asset Entry; USMLE p<0.001)",
+      diag: "Stepping outside accepted metrics requires rare double-loop epistemic autonomy.",
+      fix: "Independent external auditors with orthogonal career incentives." },
+    { id: "24", q: "Q4", tier: "T5–6", dom: "08,12,14", x: 1.4, y: 1.3, short: "T6\u2192T2 Compression", dx: 11, dy: 3, anc: "start",
+      full: "Clean Seam Factoring & Lossless T6\u2192T2 Paradigm Compression",
+      diag: "Generative frontier bottleneck: inventing abstractions that simplify work for millions.",
+      fix: "Steiner discretionary routing: put rare T6 architects on seam design & tool compilation." }
+  ];
+
+  let activeFilter = "ALL";
+  let selectedId = "19"; // Default: Eriksen's Spontaneous Aggregate Collapse
+
+  // Build Filter Bar
+  const filterBar = document.getElementById("filterBar");
+  const filters = [
+    { key: "ALL", label: "All 24", color: "var(--primary)" },
+    { key: "Q1",  label: "Q1 Mindware (6)", color: QMETA.Q1.color },
+    { key: "Q2",  label: "Q2 Hardware\u2192Tool (7)", color: QMETA.Q2.color },
+    { key: "Q3",  label: "Q3 Disposition (5)", color: QMETA.Q3.color },
+    { key: "Q4",  label: "Q4 Fluid Cliff (6)", color: QMETA.Q4.color }
+  ];
+  filters.forEach(f => {
+    const btn = document.createElement("button");
+    btn.className = "flt-btn" + (f.key === activeFilter ? " active" : "");
+    btn.innerHTML = `<span class="dot" style="background:${f.color}"></span>${f.label}`;
+    btn.addEventListener("click", () => {
+      activeFilter = f.key;
+      Array.from(filterBar.children).forEach((b, i) => b.classList.toggle("active", filters[i].key === activeFilter));
+      renderMatrix();
+    });
+    filterBar.appendChild(btn);
+  });
+
+  function renderMatrix() {
+    const svg = document.getElementById("matrixSvg");
+    svg.innerHTML = "";
+    const W = 680, H = 410;
+    const pad = { l: 44, r: 18, t: 18, b: 38 };
+    const plotW = W - pad.l - pad.r; // 618
+    const plotH = H - pad.t - pad.b; // 354
+    const sx = v => pad.l + (v / 10) * plotW;
+    const sy = v => pad.t + plotH - (v / 10) * plotH;
+
+    // 4 Shaded Regime Zones
+    // Q1 Top Band (y: 5.9..10, x: 0..10)
+    el("rect", {
+      x: sx(0), y: sy(10), width: sx(10) - sx(0), height: sy(5.9) - sy(10),
+      fill: "color-mix(in srgb, var(--chart-2) 8%, transparent)"
+    }, svg);
+    // Q2 Bottom-Right (x: 6.1..10, y: 0..5.9)
+    el("rect", {
+      x: sx(6.1), y: sy(5.9), width: sx(10) - sx(6.1), height: sy(0) - sy(5.9),
+      fill: "color-mix(in srgb, var(--chart-1) 8%, transparent)"
+    }, svg);
+    // Q3 Middle-Lower Disposition Zone (x: 3.6..6.1, y: 3.1..5.9)
+    el("rect", {
+      x: sx(3.6), y: sy(5.9), width: sx(6.1) - sx(3.6), height: sy(3.1) - sy(5.9),
+      fill: "color-mix(in srgb, var(--chart-3) 9%, transparent)",
+      stroke: "color-mix(in srgb, var(--chart-3) 35%, transparent)",
+      "stroke-width": 1, "stroke-dasharray": "4 3"
+    }, svg);
+    // Q4 Bottom-Left Irreducible Cliff Corner (x: 0..3.6, y: 0..3.6)
+    el("rect", {
+      x: sx(0), y: sy(3.6), width: sx(3.6) - sx(0), height: sy(0) - sy(3.6),
+      fill: "color-mix(in srgb, var(--chart-5) 10%, transparent)",
+      stroke: "color-mix(in srgb, var(--chart-5) 35%, transparent)",
+      "stroke-width": 1, "stroke-dasharray": "4 3"
+    }, svg);
+
+    // Gridlines
+    [0, 2, 4, 6, 8, 10].forEach(v => {
+      el("line", { x1: sx(v), y1: pad.t, x2: sx(v), y2: pad.t + plotH, class: "grid-line" }, svg);
+      el("line", { x1: pad.l, y1: sy(v), x2: W - pad.r, y2: sy(v), class: "grid-line" }, svg);
+      const xt = el("text", { x: sx(v), y: pad.t + plotH + 15, "text-anchor": "middle", class: "axis-label" }, svg);
+      xt.textContent = String(v);
+      const yt = el("text", { x: pad.l - 7, y: sy(v) + 3, "text-anchor": "end", class: "axis-label" }, svg);
+      yt.textContent = String(v);
+    });
+
+    // Primary regime divider lines
+    el("line", { x1: pad.l, y1: sy(5.9), x2: W - pad.r, y2: sy(5.9), stroke: "var(--border)", "stroke-width": 1.3 }, svg);
+    el("line", { x1: sx(6.1), y1: sy(5.9), x2: sx(6.1), y2: pad.t + plotH, stroke: "var(--border)", "stroke-width": 1.3 }, svg);
+
+    // Zone Corner Headers (placed in open corners away from points)
+    const zoneHdrs = [
+      { x: sx(0.25), y: sy(9.55), anc: "start", t: "Q1 \u00B7 TEACHABLE MINDWARE", sub: "Install compact schema + templates", c: QMETA.Q1.color },
+      { x: sx(9.8),  y: sy(0.65), anc: "end",   t: "Q2 \u00B7 WM / O-RING HARDWARE", sub: "Lectures fail \u2192 compress into UIs & tools", c: QMETA.Q2.color },
+      { x: sx(3.75), y: sy(5.55), anc: "start", t: "Q3 \u00B7 DISPOSITION / MIDWIT", sub: "Rewire incentives & holdouts", c: QMETA.Q3.color },
+      { x: sx(0.22), y: sy(0.65), anc: "start", t: "Q4 \u00B7 IRREDUCIBLE FLUID CLIFF", sub: "Route T5\u2013T6 talent & compile down", c: QMETA.Q4.color }
+    ];
+    zoneHdrs.forEach(z => {
+      const t1 = el("text", { x: z.x, y: z.y, "text-anchor": z.anc, class: "zone-title", style: `fill:${z.c}` }, svg);
+      t1.textContent = z.t;
+      const t2 = el("text", { x: z.x, y: z.y + 11, "text-anchor": z.anc, class: "zone-sub" }, svg);
+      t2.textContent = z.sub;
+    });
+
+    // Axis titles
+    const xTitle = el("text", { x: pad.l + plotW / 2, y: H - 5, "text-anchor": "middle", class: "axis-title" }, svg);
+    xTitle.textContent = "Scaffold / Tool Elasticity (\u0394_E : How Far UIs, Checklists & Tools Shift the Threshold Left)  \u2192";
+    const yTitle = el("text", {
+      x: 13, y: pad.t + plotH / 2,
+      transform: `rotate(-90 13 ${pad.t + plotH / 2})`,
+      "text-anchor": "middle", class: "axis-title"
+    }, svg);
+    yTitle.textContent = "Wild Training / Mindware Elasticity (\u03C4_train)  \u2192";
+
+    // Plot 24 Collapse Nodes
+    ITEMS.forEach(it => {
+      const dimmed = activeFilter !== "ALL" && it.q !== activeFilter;
+      const isSel = it.id === selectedId;
+      const cx = sx(it.x);
+      const cy = sy(it.y);
+      const col = QMETA[it.q].color;
+
+      const g = el("g", { class: "pt-group", opacity: dimmed ? 0.16 : 1 }, svg);
+      g.addEventListener("mouseenter", () => {
+        selectedId = it.id;
+        updateInspector();
+      });
+      g.addEventListener("click", () => {
+        selectedId = it.id;
+        renderMatrix();
+        updateInspector();
+      });
+
+      if (isSel && !dimmed) {
+        el("circle", {
+          cx, cy, r: 12.5,
+          fill: `color-mix(in srgb, ${col} 22%, transparent)`,
+          stroke: "var(--foreground)", "stroke-width": 1.3
+        }, g);
+      }
+
+      el("circle", {
+        cx, cy, r: 8.5,
+        fill: col,
+        stroke: "var(--card)", "stroke-width": 1.4
+      }, g);
+
+      const num = el("text", { x: cx, y: cy + 2.8, "text-anchor": "middle", class: "pt-num" }, g);
+      num.textContent = it.id;
+
+      // Short text label with dark outline halo for clean legibility over gridlines
+      const lbl = el("text", {
+        x: cx + it.dx, y: cy + it.dy, "text-anchor": it.anc,
+        class: "pt-lbl",
+        style: isSel ? "font-weight:700;" : ""
+      }, g);
+      lbl.textContent = it.short;
+    });
+  }
+
+  function updateInspector() {
+    const it = ITEMS.find(x => x.id === selectedId) || ITEMS[0];
+    const col = QMETA[it.q].color;
+    document.getElementById("inspector").innerHTML = `
+      <div class="insp-row">
+        <div>
+          <span class="badge" style="border-color:${col}; color:${col}">${it.id} &middot; ${it.q}</span>
+          <strong style="color:var(--foreground)">${it.full}</strong>
+          <span style="color:var(--muted-foreground)"> (${it.dom} &middot; ${it.tier})</span>
+        </div>
+        <div style="display:flex; gap:5px;">
+          <span class="pill-stat">Train &tau; = ${it.y.toFixed(1)}/10</span>
+          <span class="pill-stat">Tool &Delta;<sub>E</sub> = ${it.x.toFixed(1)}/10</span>
+        </div>
+      </div>
+      <div style="color:var(--muted-foreground)">
+        <strong style="color:var(--foreground)">Diagnosis:</strong> ${it.diag} &nbsp;|&nbsp;
+        <strong style="color:var(--foreground)">Optimal Playbook:</strong> ${it.fix}
+      </div>
+    `;
+  }
+
+  renderMatrix();
+  updateInspector();
+})();
+</script>
+</body>
+</html>

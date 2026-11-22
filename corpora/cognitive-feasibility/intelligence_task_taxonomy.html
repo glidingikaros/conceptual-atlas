@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Task Feasibility &amp; Accessibility Across Intelligence</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--foreground);
+    line-height: 1.4;
+  }
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 10px);
+    padding: 16px;
+  }
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+    margin: 0;
+  }
+  .panel-sub {
+    font-size: 11px;
+    color: var(--muted-foreground);
+    margin: 0;
+  }
+  .chart-wrap {
+    width: 100%;
+    position: relative;
+  }
+  svg {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted-foreground);
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .swatch-line {
+    width: 16px;
+    height: 0;
+    border-top-width: 2.5px;
+    border-top-style: solid;
+    flex-shrink: 0;
+  }
+  .strata-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+  }
+  @media (max-width: 560px) {
+    .strata-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .stratum-chip {
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius, 10px) - 2px);
+    padding: 8px 10px;
+  }
+  .stratum-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  .stratum-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+  .stratum-pct {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .stratum-desc {
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+    line-height: 1.35;
+  }
+  .axis-label {
+    font-size: 10.5px;
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+  .axis-title {
+    font-size: 10.5px;
+    fill: var(--muted-foreground);
+    font-family: var(--font-sans, system-ui, sans-serif);
+    font-weight: 500;
+  }
+  .anno-text {
+    font-size: 10px;
+    fill: var(--foreground);
+    font-weight: 600;
+  }
+  .anno-sub {
+    font-size: 9.5px;
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+  .grid-line {
+    stroke: var(--border);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+  }
+  .axis-line {
+    stroke: var(--border);
+    stroke-width: 1;
+  }
+</style>
+</head>
+<body>
+<div class="stack">
+  <!-- PANEL 1: IQ Bell Curve & Cumulative Accessibility Thresholds -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title">1. Cognitive Complexity Strata &amp; Population Accessibility</h2>
+      <p class="panel-sub">Normal distribution (&mu;=100, &sigma;=15) mapped to Gottfredson/NALS &amp; Eriksen-type thresholds</p>
+    </div>
+    <div class="chart-wrap" style="height: 235px;">
+      <svg id="bellSvg" viewBox="0 0 690 235" preserveAspectRatio="none" height="235"></svg>
+    </div>
+    <div class="strata-grid" id="strataGrid"></div>
+  </section>
+
+  <!-- PANEL 2: Task Feasibility Curve Archetypes -->
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title">2. Task Feasibility Curve Archetypes Across Intelligence</h2>
+      <p class="panel-sub">How P(task success | IQ) scales across distinct task structures</p>
+    </div>
+    <div class="chart-wrap" style="height: 235px;">
+      <svg id="curvesSvg" viewBox="0 0 690 235" preserveAspectRatio="none" height="235"></svg>
+    </div>
+    <div class="legend" id="curvesLegend"></div>
+  </section>
+</div>
+
+<script>
+(function() {
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent) {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+
+  // Normal PDF & CDF helpers
+  function pdf(x, mu = 100, sd = 15) {
+    const z = (x - mu) / sd;
+    return Math.exp(-0.5 * z * z) / (sd * Math.sqrt(2 * Math.PI));
+  }
+  function erf(x) {
+    const s = x >= 0 ? 1 : -1;
+    x = Math.abs(x);
+    const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+    const t = 1 / (1 + p * x);
+    const y = 1 - (((((a5*t + a4)*t) + a3)*t + a2)*t + a1)*t * Math.exp(-x*x);
+    return s * y;
+  }
+  function cdf(x, mu = 100, sd = 15) {
+    return 0.5 * (1 + erf((x - mu) / (sd * Math.SQRT2)));
+  }
+
+  // ==================== PANEL 1: BELL CURVE ====================
+  const bellSvg = document.getElementById("bellSvg");
+  const W = 690, H = 235;
+  const pad = { l: 42, r: 44, t: 32, b: 36 };
+  const plotW = W - pad.l - pad.r;
+  const plotH = H - pad.t - pad.b;
+  const xMin = 55, xMax = 150;
+  const yMaxPdf = pdf(100) * 1.18;
+
+  const sx = iq => pad.l + ((iq - xMin) / (xMax - xMin)) * plotW;
+  const syPdf = v => pad.t + plotH - (v / yMaxPdf) * plotH;
+  const syCdf = p => pad.t + plotH - p * plotH;
+
+  // Gridlines (right axis: % at or above IQ)
+  [0, 0.25, 0.5, 0.75, 1.0].forEach(p => {
+    const y = syCdf(p);
+    el("line", { x1: pad.l, y1: y, x2: W - pad.r, y2: y, class: "grid-line" }, bellSvg);
+    const lbl = el("text", { x: W - pad.r + 6, y: y + 3.5, class: "axis-label" }, bellSvg);
+    lbl.textContent = Math.round(p * 100) + "%";
+  });
+
+  // Strata definitions (aligned to Gottfredson NALS + MHC/Eriksen transitions)
+  const strata = [
+    { lo: 55,  hi: 85,  color: "var(--chart-5)", label: "T1 · Literal / Concrete",  range: "≤ 85",    cum: "100%", band: "~16%", desc: "Single-cue match, concrete routines; counterfactuals resist framing" },
+    { lo: 85,  hi: 98,  color: "var(--chart-4)", label: "T2 · Single Hypothetical", range: "86–97",   cum: "84%",  band: "~28%", desc: "1-agent counterfactuals, 2-cue matching, explicit linear procedures" },
+    { lo: 98,  hi: 112, color: "var(--chart-3)", label: "T3 · Multi-Factor Rule",   range: "98–111",  cum: "55%",  band: "~35%", desc: "Integrates multi-source rules & linear chains; struggles with aggregate shifts" },
+    { lo: 112, hi: 126, color: "var(--chart-2)", label: "T4 · Systems / Macro",     range: "112–125", cum: "21%",  band: "~17%", desc: "Distributional hypotheticals, base rates, interacting feedback loops" },
+    { lo: 126, hi: 140, color: "var(--chart-1)", label: "T5 · Metasystematic",      range: "126–139", cum: "4.2%", band: "~3.8%", desc: "Coupled equilibrium models, mechanism design, cross-system synthesis" },
+    { lo: 140, hi: 150, color: "var(--chart-6)", label: "T6 · Frontier Paradigm",   range: "≥ 140",   cum: "0.4%", band: "~0.4%", desc: "Novel formal abstractions, generative theory, deep cross-domain transfer" }
+  ];
+
+  // Fill shaded bands under bell curve
+  strata.forEach(s => {
+    const pts = [];
+    const step = 0.5;
+    pts.push(`M ${sx(s.lo).toFixed(1)} ${syPdf(0).toFixed(1)}`);
+    for (let x = s.lo; x <= s.hi + 0.001; x += step) {
+      const cx = Math.min(x, s.hi);
+      pts.push(`L ${sx(cx).toFixed(1)} ${syPdf(pdf(cx)).toFixed(1)}`);
+    }
+    pts.push(`L ${sx(s.hi).toFixed(1)} ${syPdf(0).toFixed(1)} Z`);
+    el("path", {
+      d: pts.join(" "),
+      fill: `color-mix(in srgb, ${s.color} 28%, transparent)`,
+      stroke: "none"
+    }, bellSvg);
+  });
+
+  // Bell curve outline
+  let bellD = "";
+  for (let x = xMin; x <= xMax; x += 0.5) {
+    bellD += (x === xMin ? "M " : " L ") + `${sx(x).toFixed(1)} ${syPdf(pdf(x)).toFixed(1)}`;
+  }
+  el("path", { d: bellD, fill: "none", stroke: "var(--foreground)", "stroke-width": "2" }, bellSvg);
+
+  // Survival curve: % of population AT OR ABOVE IQ (accessible pool)
+  let survD = "";
+  for (let x = xMin; x <= xMax; x += 1) {
+    const surv = 1 - cdf(x);
+    survD += (x === xMin ? "M " : " L ") + `${sx(x).toFixed(1)} ${syCdf(surv).toFixed(1)}`;
+  }
+  el("path", {
+    d: survD,
+    fill: "none",
+    stroke: "var(--primary)",
+    "stroke-width": "1.8",
+    "stroke-dasharray": "5 3",
+    opacity: "0.9"
+  }, bellSvg);
+
+  // Threshold vertical markers with non-overlapping anchored top labels
+  const markers = [
+    { iq: 85,  title: "Single",     sub: "hypothetical (~84%≥)", anchor: "end",   dx: -5 },
+    { iq: 112, title: "Aggregate",  sub: "hypothetical (~21%≥)", anchor: "end",   dx: -5 },
+    { iq: 126, title: "Coupled",    sub: "metasystems (~4%≥)",   anchor: "start", dx: 5 }
+  ];
+  markers.forEach(m => {
+    const x = sx(m.iq);
+    el("line", {
+      x1: x, y1: pad.t - 2, x2: x, y2: pad.t + plotH,
+      stroke: "var(--foreground)", "stroke-width": "1", "stroke-dasharray": "3 2", opacity: "0.55"
+    }, bellSvg);
+    el("circle", {
+      cx: x, cy: syCdf(1 - cdf(m.iq)), r: 3.5,
+      fill: "var(--primary)", stroke: "var(--card)", "stroke-width": "1.5"
+    }, bellSvg);
+    const t1 = el("text", { x: x + m.dx, y: pad.t - 16, "text-anchor": m.anchor, class: "anno-text" }, bellSvg);
+    t1.textContent = m.title;
+    const t2 = el("text", { x: x + m.dx, y: pad.t - 5, "text-anchor": m.anchor, class: "anno-sub" }, bellSvg);
+    t2.textContent = m.sub;
+  });
+
+  // X-axis ticks
+  el("line", { x1: pad.l, y1: pad.t + plotH, x2: W - pad.r, y2: pad.t + plotH, class: "axis-line" }, bellSvg);
+  [70, 85, 100, 115, 130, 145].forEach(iq => {
+    const x = sx(iq);
+    el("line", { x1: x, y1: pad.t + plotH, x2: x, y2: pad.t + plotH + 4, class: "axis-line" }, bellSvg);
+    const lbl = el("text", { x: x, y: pad.t + plotH + 16, "text-anchor": "middle", class: "axis-label" }, bellSvg);
+    lbl.textContent = String(iq);
+  });
+  const xTitle1 = el("text", { x: pad.l + plotW / 2, y: H - 4, "text-anchor": "middle", class: "axis-title" }, bellSvg);
+  xTitle1.textContent = "General Intelligence (IQ Scale, \u03BC = 100, \u03C3 = 15)";
+
+  // Left & Right Y-axis titles
+  const ly1 = el("text", {
+    x: 13, y: pad.t + plotH / 2,
+    transform: `rotate(-90 13 ${pad.t + plotH / 2})`,
+    "text-anchor": "middle", class: "axis-title"
+  }, bellSvg);
+  ly1.textContent = "Population Density";
+
+  const ry1 = el("text", {
+    x: W - 6, y: pad.t + plotH / 2,
+    transform: `rotate(90 ${W - 6} ${pad.t + plotH / 2})`,
+    "text-anchor": "middle", class: "axis-title",
+    style: "fill: var(--primary);"
+  }, bellSvg);
+  ry1.textContent = "Accessible Pool (\u2265 IQ)";
+
+  // Populate strata chips
+  const strataGrid = document.getElementById("strataGrid");
+  strata.forEach(s => {
+    const div = document.createElement("div");
+    div.className = "stratum-chip";
+    div.innerHTML = `
+      <div class="stratum-top">
+        <span class="stratum-tag"><span class="swatch" style="background:${s.color}"></span>${s.label}</span>
+        <span class="stratum-pct">IQ ${s.range}</span>
+      </div>
+      <div class="stratum-desc">${s.desc}</div>
+    `;
+    strataGrid.appendChild(div);
+  });
+
+  // ==================== PANEL 2: FEASIBILITY CURVES ====================
+  const curvesSvg = document.getElementById("curvesSvg");
+  const pad2 = { l: 46, r: 20, t: 18, b: 36 };
+  const plotW2 = W - pad2.l - pad2.r;
+  const plotH2 = H - pad2.t - pad2.b;
+  const xMin2 = 65, xMax2 = 155;
+  const sx2 = iq => pad2.l + ((iq - xMin2) / (xMax2 - xMin2)) * plotW2;
+  const sy2 = p => pad2.t + plotH2 - p * plotH2;
+
+  // Horizontal gridlines
+  [0, 0.25, 0.5, 0.75, 1.0].forEach(p => {
+    const y = sy2(p);
+    el("line", { x1: pad2.l, y1: y, x2: W - pad2.r, y2: y, class: "grid-line" }, curvesSvg);
+    const lbl = el("text", { x: pad2.l - 7, y: y + 3.5, "text-anchor": "end", class: "axis-label" }, curvesSvg);
+    lbl.textContent = Math.round(p * 100) + "%";
+  });
+
+  // Vertical reference line at IQ 100
+  el("line", {
+    x1: sx2(100), y1: pad2.t, x2: sx2(100), y2: pad2.t + plotH2,
+    stroke: "var(--border)", "stroke-width": "1.2"
+  }, curvesSvg);
+
+  const sig = (x, mid, k) => 1 / (1 + Math.exp(-k * (x - mid)));
+
+  const curves = [
+    {
+      name: "Steep Cliff (abstraction / arity gate)",
+      color: "var(--chart-1)",
+      dash: "",
+      fn: x => sig(x, 112, 0.26)
+    },
+    {
+      name: "Graded Reliability (everyday NALS logistic)",
+      color: "var(--chart-2)",
+      dash: "",
+      fn: x => sig(x, 96, 0.085)
+    },
+    {
+      name: "O-Ring Chain (k coupled steps, p^k)",
+      color: "var(--chart-3)",
+      dash: "",
+      fn: x => Math.pow(sig(x, 86, 0.095), 5)
+    },
+    {
+      name: "Non-g Bottleneck (saturates at ~65% cap)",
+      color: "var(--chart-4)",
+      dash: "",
+      fn: x => 0.66 * sig(x, 92, 0.14)
+    },
+    {
+      name: "Convex Right-Tail Frontier (novel creation)",
+      color: "var(--chart-6)",
+      dash: "",
+      fn: x => sig(x, 138, 0.14) * 0.92
+    },
+    {
+      name: "Over-Abstraction / Midwit Trap (inverted-U)",
+      color: "var(--chart-5)",
+      dash: "5 3",
+      fn: x => {
+        // High empirical heuristic adherence at moderate IQ, dip around 115-128, recovery at 140+
+        const base = 0.72 * sig(x, 80, 0.15);
+        const dip = 0.34 * Math.exp(-Math.pow((x - 120) / 11, 2));
+        const rec = 0.22 * sig(x, 138, 0.18);
+        return Math.max(0.02, Math.min(0.95, base - dip + rec));
+      }
+    }
+  ];
+
+  curves.forEach(c => {
+    let d = "";
+    for (let x = xMin2; x <= xMax2; x += 0.75) {
+      d += (x === xMin2 ? "M " : " L ") + `${sx2(x).toFixed(1)} ${sy2(c.fn(x)).toFixed(1)}`;
+    }
+    el("path", {
+      d,
+      fill: "none",
+      stroke: c.color,
+      "stroke-width": "2.3",
+      "stroke-dasharray": c.dash || "none",
+      "stroke-linecap": "round"
+    }, curvesSvg);
+  });
+
+  // Subtle inline callouts on Panel 2
+  const callouts = [
+    { x: 112, y: 0.96, text: "Steep cliff",   color: "var(--chart-1)" },
+    { x: 147, y: 0.58, text: "Non-g ceiling", color: "var(--chart-4)" },
+    { x: 120, y: 0.28, text: "Midwit dip",    color: "var(--chart-5)" },
+    { x: 149, y: 0.72, text: "Frontier",      color: "var(--chart-6)" }
+  ];
+  callouts.forEach(co => {
+    const t = el("text", {
+      x: sx2(co.x), y: sy2(co.y),
+      "text-anchor": "middle",
+      class: "anno-sub",
+      style: `fill: ${co.color}; font-weight: 600;`
+    }, curvesSvg);
+    t.textContent = co.text;
+  });
+
+  // X-axis ticks
+  el("line", { x1: pad2.l, y1: pad2.t + plotH2, x2: W - pad2.r, y2: pad2.t + plotH2, class: "axis-line" }, curvesSvg);
+  [70, 85, 100, 115, 130, 145].forEach(iq => {
+    const x = sx2(iq);
+    el("line", { x1: x, y1: pad2.t + plotH2, x2: x, y2: pad2.t + plotH2 + 4, class: "axis-line" }, curvesSvg);
+    const lbl = el("text", { x: x, y: pad2.t + plotH2 + 16, "text-anchor": "middle", class: "axis-label" }, curvesSvg);
+    lbl.textContent = String(iq);
+  });
+  const xTitle2 = el("text", { x: pad2.l + plotW2 / 2, y: H - 4, "text-anchor": "middle", class: "axis-title" }, curvesSvg);
+  xTitle2.textContent = "General Intelligence (IQ Scale)  \u2014  Illustrative Parametric Archetypes";
+
+  const ly2 = el("text", {
+    x: 13, y: pad2.t + plotH2 / 2,
+    transform: `rotate(-90 13 ${pad2.t + plotH2 / 2})`,
+    "text-anchor": "middle", class: "axis-title"
+  }, curvesSvg);
+  ly2.textContent = "Task Feasibility P(Success)";
+
+  // Legend
+  const legend = document.getElementById("curvesLegend");
+  curves.forEach(c => {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    item.innerHTML = `<span class="swatch-line" style="border-top-color:${c.color}; border-top-style:${c.dash ? 'dashed' : 'solid'}"></span>${c.name}`;
+    legend.appendChild(item);
+  });
+})();
+</script>
+</body>
+</html>

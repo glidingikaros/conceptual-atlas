@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.conceptual-atlas/schemas/ir-v1.schema.json",
+  "title": "Conceptual Atlas Canonical IR v1 (corpus.json)",
+  "type": "object",
+  "required": ["ir_version", "corpus", "entities", "relations", "coverage", "capabilities"],
+  "additionalProperties": false,
+  "properties": {
+    "ir_version": { "const": "1.0" },
+    "corpus": {
+      "type": "object",
+      "required": ["id", "title", "kind", "editable", "sources"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": "string" },
+        "version": { "type": "string" },
+        "updated": { "type": "string" },
+        "kind": { "enum": ["taxonomy", "ontology", "theory", "hybrid"] },
+        "editable": { "type": "boolean" },
+        "home": {
+          "type": ["object", "null"],
+          "properties": {
+            "adapter": { "type": "string" },
+            "record_path": { "type": "string" },
+            "companion_path": { "type": "string" }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+              "path": { "type": "string" },
+              "sha256": { "type": "string" },
+              "role": { "type": "string" },
+              "lines": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "plugins": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      }
+    },
+    "kinds": {
+      "type": "object",
+      "description": "Display labels for entity kinds present in this corpus.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["singular"],
+        "properties": {
+          "singular": { "type": "string" },
+          "plural": { "type": "string" },
+          "category": { "enum": ["taxonomic", "theoretical", "evidential", "meta", "structural"] }
+        }
+      }
+    },
+    "relation_types": {
+      "type": "object",
+      "description": "Display labels and visual group mappings for every rel used in relations[].",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["group", "out_label", "in_label"],
+        "properties": {
+          "group": { "enum": ["taxonomic", "associative", "inferential", "evidential", "dialectical"] },
+          "out_label": { "type": "string" },
+          "in_label": { "type": "string" },
+          "load_bearing": { "type": "boolean", "default": false }
+        }
+      }
+    },
+    "eras": {
+      "type": "array",
+      "description": "Ordered diachronic milestones for theories that evolve across revisions.",
+      "items": {
+        "type": "object",
+        "required": ["id", "year", "label"],
+        "properties": {
+          "id": { "type": "string" },
+          "year": { "type": "integer" },
+          "label": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "strata": {
+      "type": "array",
+      "description": "Horizontal macro architectural strata (e.g. Hard Core -> Models -> Subtheories -> Phenomena).",
+      "items": {
+        "type": "object",
+        "required": ["id", "order", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "order": { "type": "integer", "minimum": 0 },
+          "title": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "loom_columns": {
+      "type": "array",
+      "description": "Ordered swimlanes for the Meso Argumentative/Dependency Loom.",
+      "items": {
+        "type": "object",
+        "required": ["id", "order", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "order": { "type": "integer", "minimum": 0 },
+          "title": { "type": "string" }
+        }
+      }
+    },
+    "classifications": {
+      "type": "array",
+      "description": "Orthogonal ways of slicing/grouping the same corpus (Thinkers' 8 dimensions, Freud's 4 viewpoints).",
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "question": { "type": "string" },
+          "root_entity": { "type": ["string", "null"] },
+          "member_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "title", "facets"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "minLength": 1 },
+          "code": { "type": ["string", "null"] },
+          "title": { "type": "string", "minLength": 1 },
+          "subtitle": { "type": ["string", "null"] },
+          "parent": { "type": ["string", "null"] },
+          "subtheory": { "type": ["string", "null"] },
+          "stratum": { "type": ["string", "null"] },
+          "loom_col": { "type": ["string", "null"] },
+          "classifications": { "type": "array", "items": { "type": "string" } },
+          "epistemic_role": {
+            "type": ["string", "null"],
+            "enum": [
+              null,
+              "hard_core", "protective_belt", "model", "subtheory", "mechanism", "thesis",
+              "phenomenon", "case_warrant", "anomaly", "rebuttal", "revision", "superseded",
+              "axiom", "theorem", "criterion", "primitive",
+              "approved", "unratified", "hypothesis", "promoted", "retired", "muted"
+            ]
+          },
+          "era": {
+            "type": ["object", "null"],
+            "properties": {
+              "introduced": { "type": "integer" },
+              "revised": { "type": "array", "items": { "type": "integer" } },
+              "superseded_at": { "type": ["integer", "null"] }
+            }
+          },
+          "citation": { "type": ["string", "null"] },
+          "data": { "type": "object" },
+          "facets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["src", "where", "format", "content"],
+              "properties": {
+                "src": { "type": "string" },
+                "where": { "type": "string" },
+                "line_start": { "type": ["integer", "null"] },
+                "line_end": { "type": ["integer", "null"] },
+                "format": { "enum": ["markdown", "html", "kv", "yaml"] },
+                "content": { "type": "string" },
+                "refs": { "type": "array", "items": { "type": "string" } },
+                "status": { "type": ["string", "null"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to", "rel"],
+        "properties": {
+          "from": { "type": "string", "minLength": 1 },
+          "to": { "type": "string", "minLength": 1 },
+          "rel": { "type": "string", "minLength": 1 },
+          "directed": { "type": "boolean", "default": true },
+          "status": { "enum": ["stated", "inferred", "drawn"], "default": "stated" },
+          "era": { "type": ["integer", "null"] },
+          "note": { "type": ["string", "null"] },
+          "source_ref": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "overlays": {
+      "type": "array",
+      "description": "Optional user-specific layers mapping external corpus entities to personal nodes/targets.",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "source"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "source": { "type": "string" },
+          "payload": { "type": "object" }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "description": "Promise P3 zero-silent-drop accounting across all source files.",
+      "required": ["files", "not_placed"],
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["src", "content_lines", "placed_lines"],
+            "properties": {
+              "src": { "type": "string" },
+              "content_lines": { "type": "integer", "minimum": 0 },
+              "placed_lines": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "not_placed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["text", "why"],
+            "properties": {
+              "src": { "type": ["string", "null"] },
+              "line": { "type": ["integer", "null"] },
+              "text": { "type": "string" },
+              "why": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "description": "Derived by compiler/validator to declare which shell views and modes activate.",
+      "required": ["activated_views", "delivery_modes"],
+      "properties": {
+        "activated_views": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "stratified_atlas", "domain_map", "multi_dimension",
+              "argumentative_loom", "bifocal_studio", "outline", "archive"
+            ]
+          }
+        },
+        "delivery_modes": {
+          "type": "array",
+          "items": { "enum": ["static_html", "local_workbench"] }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,477 @@
+<title>Abstraction Collapse Taxonomy</title>
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* ===== Brief explainer style (10 November 2026). Explainers live in Brief (~/brief/explainers/<slug>.html,
+   served at /explainers/<slug>) and read like Brief: its paper and ink colours, Charter for reading and titles,
+   Geist for labels and tables, Geist Mono for dates and counts. Always light (owner, 10 Nov: "light mode forced,
+   never dark"), even though Brief's own pages follow the system. The reader adds Brief's top bar and the Geist
+   @font-face rules when it serves the page; do not paste them here.
+
+   Paste this block first in the page's <style>. Page CSS after it styles diagrams, widgets and subject components
+   only. Diagrams draw with these tokens: --raised fills, --ink strokes and text, --accent for the page's one
+   stated meaning, --ink-2 for secondary labels. ===== */
+:root, :root[data-theme], :root[data-theme="dark"], :root[data-theme="light"] {
+  color-scheme: light;
+  --paper: oklch(98.3% .004 90);
+  --raised: oklch(96.4% .006 90);
+  --ink: oklch(22% .006 90);
+  --ink-2: oklch(43% .008 90);
+  --line: oklch(89.5% .008 90);
+  --accent: oklch(43% .135 264);
+  --serif: Charter, 'Bitstream Charter', 'Sitka Text', Cambria, Georgia, serif;
+  --sans: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* Diagrams keep the face they were drawn in: the system sans unless a page pins its own. */
+  --figure-font: system-ui, sans-serif;
+  /* Aliases so older explainer CSS (house.css, plain-web) keeps resolving to Brief colours. */
+  --web-ground: var(--paper); --web-ink: var(--ink); --web-muted: var(--ink-2); --web-line: var(--line);
+  --web-font: var(--figure-font); --panel: #fff; --panel-quiet: var(--raised); --display: var(--serif);
+  --web-measure: 39rem; --gutter: 1rem;
+  background: var(--paper);
+}
+@media (min-width: 40rem) { :root { --gutter: 1.5rem; } }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+html, body { background: var(--paper); color: var(--ink); }
+body { margin: 0; font: 1rem/1.5 var(--sans); overflow-wrap: break-word; }
+[hidden] { display: none !important; }
+
+/* Frame: Brief's reading frame. Running text sits in a 39rem column; figures and tables may use the full 62rem. */
+main[data-explainer], main[data-plain-web] {
+  max-width: 62rem; margin-inline: auto;
+  padding-block: 1rem 5rem;
+  padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
+}
+main p, main li, main dd, main blockquote { max-inline-size: 39rem; }
+main p, main li, main dd { text-wrap: pretty; }
+main > p, main > ul, main > ol, main > blockquote, section > p, section > ul, section > ol, section > blockquote, .masthead p, .answers dd, .glossary dd {
+  font: 1.1875rem/1.6 var(--serif);
+}
+h1, h2, h3, h4 { text-wrap: balance; margin: 0; }
+h1 { font: 600 2rem/1.15 var(--serif); letter-spacing: -.01em; margin-block-end: .6rem; }
+h2 { font: 650 1.25rem/1.3 var(--sans); margin: 3rem 0 .9rem; scroll-margin-block-start: 1rem; }
+h3 { font: 600 1.3125rem/1.3 var(--serif); margin: 2.5rem 0 .6rem; }
+h4 { font: 700 1rem/1.5 var(--serif); margin: 1.5rem 0 .4rem; }
+p { margin: 0 0 1em; }
+ul, ol { margin: 0 0 1.25em; padding-inline-start: 1.25em; }
+li { margin-block-end: .55em; }
+li::marker { color: var(--ink-2); }
+blockquote { margin: 1.25rem 0; padding-inline-start: 1.1rem; border-inline-start: 2px solid var(--line); }
+section + section { margin-block-start: 1rem; }
+a { color: var(--accent); text-decoration-thickness: from-font; text-underline-offset: .18em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+@media (hover: hover) { a:hover { text-decoration-color: currentColor; } }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+code, pre { font: .85em/1.5 var(--mono); }
+pre { overflow: auto; padding: .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); white-space: pre-wrap; }
+small, figcaption { color: var(--ink-2); font: .875rem/1.45 var(--sans); }
+figure { margin: 1.5rem 0; }
+figcaption { max-inline-size: 39rem; margin-block-start: .6rem; }
+img, video { max-inline-size: 100%; height: auto; }
+button, input, select, textarea { font: inherit; }
+summary { cursor: pointer; }
+/* Diagram containers keep their drawn face; page rules with a class win over these element selectors. */
+figure, svg, canvas, .scroll { font-family: var(--figure-font); }
+
+/* Opening: as a Brief reading page. */
+.masthead { margin-block: 1.5rem 2rem; }
+.kicker, .masthead p.kicker { font: .8125rem/1.4 var(--mono); color: var(--ink-2); margin-block-end: .6rem; }
+.masthead p.lead, p.lead { font: 1.3125rem/1.5 var(--serif); margin-block-end: 1rem; }
+.intro { color: var(--ink); }
+.key { color: var(--ink-2); font: .9375rem/1.5 var(--sans) !important; border-inline-start: 2px solid var(--accent); padding-inline-start: .8rem; }
+.note { color: var(--ink-2); font-size: .9375rem; }
+
+/* Question and answer list; glossary. */
+.answers { display: grid; gap: 0; margin: 0 0 1rem; max-inline-size: 39rem; }
+.answers > div { padding-block: .8rem; border-block-start: 1px solid var(--line); }
+.answers dt { font: 600 1rem/1.4 var(--sans); margin-block-end: .2rem; }
+.answers dd { margin: 0; }
+.glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .9rem 1.6rem; margin: 0 0 1rem; }
+.glossary > div { min-inline-size: 0; }
+.glossary dt { font: 600 .9375rem/1.4 var(--sans); }
+.glossary dd { margin: .15rem 0 0; color: var(--ink-2); font-size: 1rem !important; }
+.tag, .status { font: .75rem/1.4 var(--mono); border: 1px solid var(--line); border-radius: 3px; padding: 0 .35em; font-style: normal; }
+
+/* Tables: Brief's sans tables. */
+.scroll { overflow-x: auto; max-inline-size: 100%; }
+table { width: 100%; border-collapse: collapse; font: .875rem/1.45 var(--sans); }
+th, td { text-align: start; vertical-align: top; padding: .5rem .75rem .5rem 0; border-block-end: 1px solid var(--line); }
+thead th { font: 600 .8125rem/1.4 var(--sans); color: var(--ink-2); border-block-end: 1px solid var(--ink-2); }
+tbody th { font-weight: 600; }
+/* ===== end Brief explainer style ===== */
+
+/* Page CSS: diagrams and small components only. */
+.status { white-space: nowrap; color: var(--ink-2); }
+.status.src { color: var(--ink); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+figure svg { display: block; width: 100%; height: auto; }
+.fig-wide { min-width: 640px; }
+.d-box { fill: var(--raised); stroke: var(--ink); stroke-width: 1.2; }
+.d-box.acc { stroke: var(--accent); stroke-width: 2.2; }
+.d-end { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.d-t { fill: var(--ink); font-size: 14px; font-weight: 600; }
+.d-s { fill: var(--ink-2); font-size: 12px; }
+.d-l { fill: var(--ink-2); font-size: 12px; }
+.d-a { fill: none; stroke: var(--ink); stroke-width: 1.3; }
+.d-a.acc { stroke: var(--accent); stroke-width: 2.2; }
+.d-curve { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.d-shade { fill: var(--accent); fill-opacity: .28; }
+.d-tier { fill: var(--raised); stroke: var(--line); }
+.d-grid { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.d-grid.acc { stroke: var(--accent); stroke-dasharray: none; stroke-width: 1.8; }
+.d-acc-t { fill: var(--accent); font-size: 12px; font-weight: 600; }
+.formula { font: .95rem/1.6 var(--mono); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: .8rem 1rem; max-inline-size: 39rem; overflow-x: auto; }
+.toc { font: .9375rem/1.6 var(--sans); }
+.toc li { margin-block-end: .2em; }
+aside.detail { font: .9375rem/1.5 var(--sans); color: var(--ink-2); border-inline-start: 2px solid var(--line); padding-inline-start: .8rem; max-inline-size: 39rem; margin: 1rem 0 1.25rem; }
+aside.detail strong { color: var(--ink); }
+td .status { margin-inline-start: .25rem; }
+</style>
+
+<main data-explainer lang="en">
+
+<header class="masthead">
+  <p class="kicker">Explainer · 19 November 2026 · 13 files from one T3 chat</p>
+  <h1>Abstraction Collapse Taxonomy</h1>
+  <p class="lead">The folder's whole system rests on one rule: each task has a fixed structural difficulty; a person does it reliably only if their capacity reaches that difficulty; and when it does not, they answer an easier version of the question without noticing. An AI agent wrote all thirteen files in under three hours. None of its IQ cut-offs or point shifts was checked against data.</p>
+  <p class="intro">The folder started from a post by Devon Eriksen about a rent question. Over eleven follow-up prompts it grew into 24 skill domains, 10 axioms, 7 “theorems”, an 18-item test bank and four HTML maps. This page shows the rule that drives all of it, using the post's own rent question as the example. It then shows where the numbers come from and where the files contradict themselves or the research they cite.</p>
+  <p class="key">Accent colour: the path of the worked case, the post's rent question, through each diagram. Grey tags in the text give each claim's status (see <a href="#status">status marks</a>).</p>
+</header>
+
+<nav aria-label="Contents">
+  <ol class="toc">
+    <li><a href="#answers">Five questions, answered</a></li>
+    <li><a href="#origin">Where the folder came from</a></li>
+    <li><a href="#words">Words used on this page</a></li>
+    <li><a href="#rule">The rule: demand against capacity</a></li>
+    <li><a href="#lifecycle">What happens to one question: the lifecycle</a></li>
+    <li><a href="#parts">The rest of the machinery</a></li>
+    <li><a href="#losses">Where it breaks or overreaches</a></li>
+    <li><a href="#checks">Checks run for this page</a></li>
+    <li><a href="#decisions">Open decisions</a></li>
+    <li><a href="#sources">Sources and what was not checked</a></li>
+  </ol>
+</nav>
+
+<section id="answers">
+<h2>Five questions, answered</h2>
+<dl class="answers">
+  <div><dt>What does the folder claim?</dt>
+  <dd>When a question demands more parallel structure than a person can hold, they answer a simpler question that uses the same words, and the simpler answer feels complete to them. The files call this <em>abstraction collapse</em>.</dd></div>
+  <div><dt>How does it decide whether someone can do a task?</dt>
+  <dd>It starts from a base IQ figure for the task's tier and adds or subtracts points for how the task is met (in a test, unprompted, under stress, with tools). Then it reads off what share of a normal IQ curve lies above the result.</dd></div>
+  <div><dt>What happens after someone falls short?</dt>
+  <dd>The test protocol asks again three ways: naming the frame, then breaking the task into steps, then posing the same structure on a neutral topic. The point is to tell a habit, a working-memory limit, motivated reasoning and a true ceiling apart.</dd></div>
+  <div><dt>How much of it rests on evidence?</dt>
+  <dd>The normal-curve arithmetic is right. The IQ cut-offs for each tier, the point shifts and the 0–10 “elasticity” scores have no source in the files. They are machine output dressed in the vocabulary of real research.</dd></div>
+  <div><dt>Does it back the post's verdict on one person?</dt>
+  <dd>No. The files' own rules say one answer cannot show incapacity (theorem T5), and that a population curve never sets one person's ceiling (criterion MC12). The post infers both from one exchange.</dd></div>
+</dl>
+</section>
+
+<section id="origin">
+<h2>Where the folder came from</h2>
+<p>The folder holds the files from one T3 chat run by the <code>antigravity</code> agent on 19 November 2026, between 18:20 and 21:06 local time. Every file is <span class="status">machine output</span>: no file records a human review, a data source it opened, or a test run.</p>
+
+<h3>The post it starts from</h3>
+<p>Devon Eriksen's <a href="https://x.com/Devon_Eriksen_/status/2123234803403067815">post</a> <span class="status src">source: read via a public mirror</span> describes two ceilings. Below the first, people cannot hold a single hypothetical: asked what to do if rent were 55% of their pay, they answer that their rent is not 55%. Below the second, they cannot hold an aggregate hypothetical. Asked what happens if median rent rose to 55% of median income, they answer that you should get another job. He places a named commentator at that second level, and ends by arguing against universal suffrage, because more and more voters “can't” understand a complex society.</p>
+
+<h3>How the chat grew the folder</h3>
+<div class="scroll"><table>
+<thead><tr><th>Local time</th><th>What the user asked</th><th>Files written</th></tr></thead>
+<tbody>
+<tr><td class="num">18:20</td><td>The post, and “taxonomise all similar distributions of task feasibility”</td><td><code>intelligence_task_taxonomy.html</code> (18:27)</td></tr>
+<tr><td class="num">18:43</td><td>“yes” (to an offered test bank)</td><td><code>diagnostic_test_bank.json</code>, <code>cognitive_complexity_rubric_and_bank.md</code> (18:45–46): 9 axes, 18 items</td></tr>
+<tr><td class="num">19:01</td><td>Full taxonomy, skills and thresholds, meta-criteria</td><td><code>complete_theoretical_taxonomy.md</code> (19:03): 14 domains, 7 tiers, 6 access rungs, 10 curve shapes, 12 meta-criteria</td></tr>
+<tr><td class="num">20:21–20:22</td><td>Map everything on the bell curve; describe every dimension</td><td><code>bell_curve_complete_map.html</code>, <code>expanded_dimensions_taxonomy.md</code> (20:24–26)</td></tr>
+<tr><td class="num">20:40–20:42</td><td>More skills; more instances; “what's the underlying axiomatic system?”</td><td><code>instances_and_typologies_catalog.md</code> (20:45, now 24 domains), <code>axiomatic_system.md</code> (20:47)</td></tr>
+<tr><td class="num">20:52</td><td>Compile v2.0 and a mindware-versus-hardware audit</td><td><code>taxonomy_v2_spec.md</code>, <code>bell_curve_v2_jagged_map.html</code>, <code>mindware_vs_hardware_audit.md</code>, <code>mindware_vs_hardware_matrix.html</code> (20:54–21:00)</td></tr>
+<tr><td class="num">20:59</td><td>Descriptions and phenomenology for every dimension</td><td><code>phenomenology_and_descriptions.md</code> (21:06)</td></tr>
+</tbody></table></div>
+<p class="note">Prompt times come from the T3 state database (thread <code>901d1911…0045</code>), converted from UTC; file times from the folder. The axioms were written 2 hours 27 minutes after the first file. So the system was built first, and the axioms “from which it follows” were written afterwards to fit it.</p>
+</section>
+
+<section id="words">
+<h2>Words used on this page</h2>
+<dl class="glossary">
+  <div><dt>Task order (the files: <em>h</em>, MHC order)</dt><dd>How many levels of structure a task nests, such as one person's choice inside a whole market. Borrowed from Commons' Model of Hierarchical Complexity.</dd></div>
+  <div><dt>Arity (<em>r</em>)</dt><dd>How many variables must be held and related at once. Borrowed from Halford's relational complexity work, where adults top out around four.</dd></div>
+  <div><dt>Tier (T0–T6)</dt><dd>Seven bands of task difficulty, each tied to an IQ band such as T4 = 112–125.</dd></div>
+  <div><dt>Access rung (θ1–θ6)</dt><dd>How a person meets the same task: follow a worked answer (θ1), use a checklist (θ2), solve when asked (θ3), notice it unprompted (θ4), hold it under pressure (θ5), invent it (θ6). The files give rung shifts in SD; one SD is 15 IQ points.</dd></div>
+  <div><dt>Projection (Π, axiom A3)</dt><dd>The collapse itself: the question is mapped onto a lower tier that keeps its words and drops the constraint the person could not hold.</dd></div>
+  <div><dt>Accessible share (<em>A</em><sub>α</sub>)</dt><dd>The share of a normal IQ curve (mean 100, SD 15) whose members succeed at least 80% of the time.</dd></div>
+  <div><dt>Scaffold (<em>E</em>)</dt><dd>A tool, notation or institution that lowers a task's demand, such as a spreadsheet or a checklist.</dd></div>
+  <div><dt>Midwit flag (M)</dt><dd>The files' label for a fluent, coherent model that does worse than a simple rule of thumb.</dd></div>
+</dl>
+</section>
+
+<section id="rule">
+<h2>The rule: demand against capacity</h2>
+<p>Every verdict in the folder comes from one sum. The files take a base figure for the task's tier and adjust it for how the task is met. A person passes if they are at or above the result. The share of the population above it is the task's “accessibility” <span class="status src">source: taxonomy_v2_spec.md §1</span>.</p>
+<div class="formula">demand = base(domain, tier) + Δ rung + Δ operation + Δ regime − Δ scaffold − Δ learned chunks</div>
+<p>The base is set at θ3 (solve when asked), 80% reliability, calm conditions and no tools. Each Δ is a fixed number of IQ points listed in a table, such as +10 for “typical rather than peak effort” or −10 to −22 for working with tools.</p>
+
+<h3>The rent question, worked through the sum</h3>
+<p>The files put the post's aggregate rent question in domain 04, “Counterfactual scope”, at tier T4 (“Aggregate”), whose band starts at IQ 112 <span class="status src">source: taxonomy_v2_spec.md §3, row 04</span>. With the files' own shifts, taking the smaller end of each range:</p>
+<ul>
+  <li><strong>Follow a clear explanation of it (θ1).</strong> θ1 subtracts 0.8 SD, and one SD is 15 points, so 112 − 12 = IQ 100, so half the population. <span class="status">my arithmetic on the files' numbers</span></li>
+  <li><strong>Solve it when asked in a test (θ3).</strong> IQ 112, so about 21%.</li>
+  <li><strong>Raise it unprompted in ordinary conversation (θ4, typical effort).</strong> θ4 adds 0.6 SD (9 points) and the regime “typical rather than peak effort” (PR1) adds 10, so 112 + 9 + 10 = IQ 131, so about 1.9%. With the larger ends of the same ranges it is 137, about 0.7%.</li>
+</ul>
+
+<figure>
+<div class="scroll">
+<svg class="fig-wide" viewBox="0 0 920 285" role="img" aria-labelledby="bell-t bell-d">
+  <title id="bell-t">Normal IQ curve with three demand lines for the rent question</title>
+  <desc id="bell-d">A bell curve of IQ with mean 100 and SD 15. Vertical lines at 100, 112 and 131 mark the demand for following, solving and spontaneously raising the aggregate rent question; 50%, 21% and 1.9% of the population lie above them. A strip below shows tiers T0 to T6.</desc>
+  <path class="d-shade" d="M704.2 210 L704.2 192.3 L712.4 194.6 L720.6 196.7 L728.8 198.5 L737.0 200.1 L745.2 201.6 L753.4 202.8 L761.6 203.9 L769.8 204.9 L778.0 205.7 L786.2 206.4 L794.4 207.0 L802.6 207.5 L810.8 208.0 L819.0 208.3 L827.2 208.6 L835.4 208.9 L843.6 209.1 L851.8 209.3 L860.0 209.4 L860.0 210 Z"/>
+  <path class="d-curve" d="M40.0 209.4 L48.2 209.3 L56.4 209.1 L64.6 208.9 L72.8 208.6 L81.0 208.3 L89.2 208.0 L97.4 207.5 L105.6 207.0 L113.8 206.4 L122.0 205.7 L130.2 204.9 L138.4 203.9 L146.6 202.8 L154.8 201.6 L163.0 200.1 L171.2 198.5 L179.4 196.7 L187.6 194.6 L195.8 192.3 L204.0 189.7 L212.2 186.9 L220.4 183.7 L228.6 180.3 L236.8 176.6 L245.0 172.6 L253.2 168.3 L261.4 163.7 L269.6 158.8 L277.8 153.7 L286.0 148.3 L294.2 142.8 L302.4 137.0 L310.6 131.1 L318.8 125.1 L327.0 119.0 L335.2 113.0 L343.4 107.0 L351.6 101.1 L359.8 95.4 L368.0 89.9 L376.2 84.7 L384.4 79.9 L392.6 75.5 L400.8 71.5 L409.0 68.1 L417.2 65.2 L425.4 63.0 L433.6 61.3 L441.8 60.3 L450.0 60.0 L458.2 60.3 L466.4 61.3 L474.6 63.0 L482.8 65.2 L491.0 68.1 L499.2 71.5 L507.4 75.5 L515.6 79.9 L523.8 84.7 L532.0 89.9 L540.2 95.4 L548.4 101.1 L556.6 107.0 L564.8 113.0 L573.0 119.0 L581.2 125.1 L589.4 131.1 L597.6 137.0 L605.8 142.8 L614.0 148.3 L622.2 153.7 L630.4 158.8 L638.6 163.7 L646.8 168.3 L655.0 172.6 L663.2 176.6 L671.4 180.3 L679.6 183.7 L687.8 186.9 L696.0 189.7 L704.2 192.3 L712.4 194.6 L720.6 196.7 L728.8 198.5 L737.0 200.1 L745.2 201.6 L753.4 202.8 L761.6 203.9 L769.8 204.9 L778.0 205.7 L786.2 206.4 L794.4 207.0 L802.6 207.5 L810.8 208.0 L819.0 208.3 L827.2 208.6 L835.4 208.9 L843.6 209.1 L851.8 209.3 L860.0 209.4"/>
+  <line x1="40" y1="210" x2="860" y2="210" stroke="var(--ink)" stroke-width="1"/>
+  <line class="d-grid acc" x1="450" y1="210" x2="450" y2="46"/>
+  <line class="d-grid acc" x1="548.4" y1="210" x2="548.4" y2="46"/>
+  <line class="d-grid acc" x1="704.2" y1="210" x2="704.2" y2="140"/>
+  <text class="d-acc-t" x="444" y="30" text-anchor="end">θ1 follow an explanation</text>
+  <text class="d-l" x="444" y="44" text-anchor="end">IQ 100 · 50% above</text>
+  <text class="d-acc-t" x="554" y="30">θ3 solve when asked</text>
+  <text class="d-l" x="554" y="44">IQ 112 · 21% above</text>
+  <text class="d-acc-t" x="710" y="118">θ4 raise it unprompted</text>
+  <text class="d-l" x="710" y="132">IQ 131 · 1.9% above</text>
+  <rect class="d-tier" x="40" y="218" width="168.1" height="22"/>
+  <rect class="d-tier" x="208.1" y="218" width="123" height="22"/>
+  <rect class="d-tier" x="331.1" y="218" width="98.4" height="22"/>
+  <rect class="d-tier" x="429.5" y="218" width="114.8" height="22"/>
+  <rect class="d-tier" x="544.3" y="218" width="114.8" height="22"/>
+  <rect class="d-tier" x="659.1" y="218" width="114.8" height="22"/>
+  <rect class="d-tier" x="773.9" y="218" width="86.1" height="22"/>
+  <g class="d-s" text-anchor="middle">
+    <text x="124" y="233">T0 ≤70</text><text x="270" y="233">T1</text><text x="380" y="233">T2</text><text x="487" y="233">T3</text><text x="601" y="233">T4 112–125</text><text x="716" y="233">T5</text><text x="817" y="233">T6 ≥140</text>
+  </g>
+  <g class="d-l" text-anchor="middle">
+    <text x="122" y="258">60</text><text x="204" y="258">70</text><text x="286" y="258">80</text><text x="368" y="258">90</text><text x="450" y="258">100</text><text x="532" y="258">110</text><text x="614" y="258">120</text><text x="696" y="258">130</text><text x="778" y="258">140</text>
+  </g>
+  <text class="d-l" x="450" y="278" text-anchor="middle">IQ (mean 100, SD 15)</text>
+</svg>
+</div>
+<figcaption>One question gets three “thresholds” depending on how it is met. The shaded tail (1.9%) is the files' answer for who would raise the aggregate rent question unprompted. The curve and shares are exact for a normal distribution; the three line positions are the files' unsourced numbers.</figcaption>
+</figure>
+
+<p>The files name this spread themselves: the same task can truthfully be “25% can solve it” on a test and “5% can engage with it” in public <span class="status src">source: complete_theoretical_taxonomy.md, Module III B</span>. That is the most useful idea in the folder. It is also why any single IQ number for a task means little until you know which rung it refers to.</p>
+
+<h3>Where the tier bands come from</h3>
+<p>The seven bands are equal steps of about one standard deviation, cut at 70, 85, 97, 111, 125 and 139. The files attribute the alignment to Gottfredson (1997), Commons' hierarchy, Halford's arity limit and Jaques' time-span strata <span class="status">attributed, not checked</span>. Of these, only Gottfredson's figure ties anything to IQ ranges, and it does so for literacy levels and occupations, not for kinds of hypothetical. Commons' orders and Jaques' strata are not calibrated to IQ <span class="status">background</span>. The band shares match the normal curve to within about 1.5 points (table in <a href="#checks">Checks</a>).</p>
+</section>
+
+<section id="lifecycle">
+<h2>What happens to one question: the lifecycle</h2>
+<p>The thing the folder manages is a single question meeting a single person. It moves through these states. Once the person picks a frame, their capacity sets the branch. A score then either ends the run in a diagnosis or sends it back to be asked another way <span class="status src">source: axiomatic_system.md A3, T1; cognitive_complexity_rubric_and_bank.md §1–2</span>.</p>
+
+<figure>
+<div class="scroll">
+<svg class="fig-wide" viewBox="0 0 900 500" role="img" aria-labelledby="sm-t sm-d">
+  <title id="sm-t">Lifecycle of one question in the folder's model</title>
+  <desc id="sm-d">States: question presented, frame chosen, then bound at full order, projected one tier down, or overloaded; all three lead to scored 0 to 4. A score of 3 or more, or the last probe done, leads to diagnosed, the end state. A lower score before the last probe leads to re-probed, which returns to frame chosen. A higher-tier rebuttal while projected is projected again.</desc>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--ink)"/></marker>
+    <marker id="aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="var(--accent)"/></marker>
+  </defs>
+  <!-- arrows -->
+  <line class="d-a acc" x1="190" y1="198" x2="227" y2="198" marker-end="url(#aha)"/>
+  <line class="d-a" x1="400" y1="186" x2="457" y2="80" marker-end="url(#ah)"/>
+  <line class="d-a acc" x1="400" y1="198" x2="457" y2="198" marker-end="url(#aha)"/>
+  <line class="d-a" x1="400" y1="210" x2="457" y2="316" marker-end="url(#ah)"/>
+  <line class="d-a" x1="630" y1="68" x2="697" y2="68" marker-end="url(#ah)"/>
+  <line class="d-a acc" x1="630" y1="198" x2="697" y2="198" marker-end="url(#aha)"/>
+  <line class="d-a" x1="630" y1="328" x2="697" y2="328" marker-end="url(#ah)"/>
+  <path class="d-a acc" d="M510 170 C 510 138, 590 138, 590 167" marker-end="url(#aha)"/>
+  <line class="d-a" x1="800" y1="356" x2="800" y2="427" marker-end="url(#ah)"/>
+  <path class="d-a" d="M715 356 L715 395 L360 395 L360 427" marker-end="url(#ah)"/>
+  <line class="d-a" x1="260" y1="430" x2="260" y2="229" marker-end="url(#ah)"/>
+  <!-- arrow labels -->
+  <text class="d-l" x="636" y="58">3–4</text>
+  <text class="d-l" x="636" y="188">0–2</text>
+  <text class="d-l" x="636" y="318">0–2</text>
+  <text class="d-l" x="484" y="126">higher-tier rebuttal:</text>
+  <text class="d-l" x="484" y="140">projected again (thm T1)</text>
+  <text class="d-l" x="790" y="420" text-anchor="end">score ≥ 3, or stage D done</text>
+  <text class="d-l" x="420" y="388">score ≤ 2 and stages left</text>
+  <text class="d-l" x="268" y="300">re-enter with:</text>
+  <text class="d-l" x="268" y="314">B frame named,</text>
+  <text class="d-l" x="268" y="328">C steps listed,</text>
+  <text class="d-l" x="268" y="342">D neutral twin</text>
+  <!-- boxes -->
+  <rect class="d-box acc" x="20" y="170" width="170" height="56" rx="4"/>
+  <text class="d-t" x="32" y="193">Question presented</text><text class="d-s" x="32" y="212">stage A: as met in life</text>
+  <rect class="d-box acc" x="230" y="170" width="170" height="56" rx="4"/>
+  <text class="d-t" x="242" y="193">Frame chosen</text><text class="d-s" x="242" y="212">by the person</text>
+  <rect class="d-box" x="460" y="40" width="170" height="56" rx="4"/>
+  <text class="d-t" x="472" y="63">Bound at full order</text><text class="d-s" x="472" y="82">if capacity ≥ order</text>
+  <rect class="d-box acc" x="460" y="170" width="170" height="56" rx="4"/>
+  <text class="d-t" x="472" y="193">Projected down</text><text class="d-s" x="472" y="212">if capacity &lt; order (A3)</text>
+  <rect class="d-box" x="460" y="300" width="170" height="56" rx="4"/>
+  <text class="d-t" x="472" y="323">Overloaded</text><text class="d-s" x="472" y="342">variables slip mid-task</text>
+  <rect class="d-box acc" x="700" y="40" width="170" height="316" rx="4"/>
+  <text class="d-t" x="712" y="63">Scored 0–4</text>
+  <text class="d-s" x="712" y="86">3 target reached</text>
+  <text class="d-s" x="712" y="104">4 plus its limits</text>
+  <text class="d-s" x="712" y="196">2 one tier down</text>
+  <text class="d-s" x="712" y="214">1 two tiers down</text>
+  <text class="d-s" x="712" y="232">0 premise refused</text>
+  <text class="d-s" x="712" y="290">flag M: fluent</text>
+  <text class="d-s" x="712" y="306">but wrong</text>
+  <rect class="d-box" x="230" y="430" width="170" height="56" rx="4"/>
+  <text class="d-t" x="242" y="453">Re-probed</text><text class="d-s" x="242" y="472">next stage B → C → D</text>
+  <rect class="d-box" x="700" y="430" width="170" height="56" rx="4"/>
+  <rect class="d-end" x="704" y="434" width="162" height="48" rx="3"/>
+  <text class="d-t" x="712" y="453">Diagnosed (end)</text><text class="d-s" x="712" y="472">one of five verdicts</text>
+</svg>
+</div>
+<figcaption>Eight states, one end (double border). The accented path is the post's second exchange: the aggregate rent question is presented, framed as one person's problem, projected down, and answered “get another job”, which scores 1 under the matching test item. The post stops there, at a single stage-A score; the protocol would go on to re-probe.</figcaption>
+</figure>
+
+<h3>The moves, one by one</h3>
+<div class="scroll"><table>
+<thead><tr><th>From</th><th>Event and guard</th><th>To</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>Question presented</td><td>The person reads it and settles on what it is about</td><td>Frame chosen</td><td>rubric §1, stage A</td></tr>
+<tr><td>Frame chosen</td><td>Capacity covers the task's arity and order, or learned chunks or a tool bring it down</td><td>Bound at full order</td><td>A2</td></tr>
+<tr><td>Frame chosen</td><td>Capacity falls short: same words, the unheld constraint dropped</td><td>Projected down</td><td>A3</td></tr>
+<tr><td>Frame chosen</td><td>Holding three variables while reaching for a fourth, the first slips</td><td>Overloaded</td><td>phenomenology, “fog-drop” mask</td></tr>
+<tr><td>Projected down</td><td>A rebuttal pitched at the higher tier arrives. This state cannot accept it: it is projected too, and the person argues coherently one tier down</td><td>Projected down (stays)</td><td>theorem T1, “discourse incommensurability”</td></tr>
+<tr><td>Bound, Projected, Overloaded</td><td>An answer is given and scored against the item's five signatures</td><td>Scored 0–4</td><td>rubric §2</td></tr>
+<tr><td>Scored</td><td>Score ≤ 2 and a later stage is left</td><td>Re-probed, then back to Frame chosen</td><td>rubric §1, stages B–D</td></tr>
+<tr><td>Scored</td><td>Score ≥ 3, or stage D has been scored</td><td>Diagnosed (end)</td><td>rubric, classification matrix</td></tr>
+</tbody></table></div>
+
+<h3>How the re-probes split the causes</h3>
+<p>The pattern of scores across the four stages decides which of five verdicts the run ends in <span class="status src">source: rubric, classification matrix</span>:</p>
+<ul>
+  <li><strong>Passes A (as met in life):</strong> mastery at the target tier.</li>
+  <li><strong>Fails A, passes B (frame named):</strong> a habit or pragmatic shortcut (flag P). The ability is there.</li>
+  <li><strong>Fails A and B, passes C (steps listed):</strong> a working-memory limit that a checklist or tool can fix.</li>
+  <li><strong>Fails A to C, passes D (same structure, neutral topic):</strong> unfamiliarity with the domain (D) or, on a charged topic, motivated reasoning (I).</li>
+  <li><strong>Fails all four:</strong> what the files call a true capability cliff.</li>
+</ul>
+<p>The test bank's rent item shows the design. Its stage D asks what happens to the price of 10 concert tickets when every one of 100 bidders gets a $100 gift card <span class="status src">source: diagnostic_test_bank.json, AX1-POL-01</span>. That is the same logic as a housing voucher with fixed supply, minus the politics.</p>
+<aside class="detail"><strong>Detail: the four “masks”.</strong> The phenomenology file says collapse rarely feels like confusion. It names four ways it feels instead: losing a variable (“fog-drop”), obviousness, moral heat, and a sense of sophistication (the midwit case). These are descriptions written by the model with no source <span class="status">machine output, unverified</span>.</aside>
+</section>
+
+<section id="parts">
+<h2>The rest of the machinery</h2>
+<p>Everything else in the folder either feeds a Δ into the sum, sorts a failure into a cause, or restates the rule in other notation. The table shows what each part does to the rule and what it rests on.</p>
+<div class="scroll"><table>
+<thead><tr><th>Part</th><th>Count</th><th>What it does to the rule</th><th>Status</th></tr></thead>
+<tbody>
+<tr><th>Skill domains</th><td class="num">24</td><td>Picks the row of the tier table, so the base figure. Each domain lists one skill per tier (rent: “1-Agent If” at T2, “Aggregate” at T4)</td><td><span class="status">machine output</span></td></tr>
+<tr><th>Tiers T0–T6</th><td class="num">7</td><td>The IQ band for the base</td><td>shares exact; cut-offs <span class="status">unsourced</span></td></tr>
+<tr><th>Access rungs θ1–θ6</th><td class="num">6</td><td>Δ rung: −0.8 SD to +2.5 SD from the test baseline</td><td><span class="status">unsourced</span></td></tr>
+<tr><th>Operations OP1–OP10</th><td class="num">10</td><td>Δ operation: −12 (perceive) to +22 (invent) points</td><td><span class="status">unsourced</span></td></tr>
+<tr><th>Performance regimes PR1–PR8</th><td class="num">8</td><td>Δ regime: +8 to +14 for deadlines, stress or deception; −10 to −22 with tools</td><td><span class="status">unsourced</span></td></tr>
+<tr><th>Curve shapes</th><td class="num">10</td><td>How success rises with IQ: cliff, gentle slope, chained steps (O-ring), redundant backups, inverted U, and others</td><td>maths standard <span class="status">background</span>; which task has which shape <span class="status">unsourced</span></td></tr>
+<tr><th>Axioms A1–A10</th><td class="num">10</td><td>Restate the rule and its add-ons in set notation</td><td>called “independent” and “falsifiable”; neither shown</td></tr>
+<tr><th>Theorems T1–T7</th><td class="num">7</td><td>Each lists the axioms it is “deduced from”; no derivation is given</td><td><span class="status">machine output</span></td></tr>
+<tr><th>Meta-criteria MC1–MC12</th><td class="num">12</td><td>Checks any threshold claim should pass, such as no circular definition and no individual verdict from a population curve</td><td><span class="status">machine output</span></td></tr>
+<tr><th>Mindware quadrants Q1–Q4</th><td class="num">4</td><td>Sorts 24 typical collapses by whether training (0–10) or a tool (0–10) fixes them</td><td>scores <span class="status">unsourced</span></td></tr>
+<tr><th>Test items</th><td class="num">18</td><td>The four-stage probes behind the lifecycle, on 9 axes in 4 fields</td><td>never run on anyone</td></tr>
+<tr><th>Profile signature</th><td class="num">3</td><td>Mean, spread across domains, and a “coherence index” 1 / (1 + spread/15), used for human versus AI profiles</td><td>formula arithmetic right; profiles <span class="status">illustrative</span></td></tr>
+</tbody></table></div>
+<p>Two of the borrowed ideas do real work and are well established outside the folder <span class="status">background</span>. Chained steps multiply: 20 steps at 95% each succeed together only 36% of the time, which turns a gentle slope into a cliff. And a correlation between abilities that weakens at higher levels (Spearman's law of diminishing returns) means one IQ number predicts less in the upper tail.</p>
+</section>
+
+<section id="losses">
+<h2>Where it breaks or overreaches</h2>
+<p>The folder's numbers are invented, its counts drift between files, and its own rules forbid the conclusion of the post it started from.</p>
+
+<h3>The files' rules contradict the post's inference</h3>
+<p>The post judges one man's ceiling from one televised answer. The folder says that cannot be done, twice:</p>
+<ul>
+  <li><strong>Theorem T5.</strong> One failed unprompted answer cannot tell a capacity limit from a missing concept, a habit, or a non-cognitive state. Telling them apart needs the re-probes <span class="status src">axiomatic_system.md, T5</span>.</li>
+  <li><strong>Criterion MC12.</strong> A population curve never warrants a hard ceiling for a specific person without multi-stage evidence <span class="status src">complete_theoretical_taxonomy.md, Family 4</span>.</li>
+</ul>
+<p>In the lifecycle diagram, the post's reading stops at the first score and jumps straight to “cliff”. The protocol would at least ask stage B, and the post's commentator, a professional arguer on a charged topic, is the case the stage-D flag I exists for.</p>
+
+<h3>Numbers that look measured but are not</h3>
+<ul>
+  <li><strong>IQ per skill.</strong> No file cites a study that measured at what IQ people can hold an aggregate hypothetical. “T4 = 112” is a label placed on a table.</li>
+  <li><strong>Point shifts add up fast.</strong> Stacking two modest table entries moved the rent question from 21% to 1.9% of people (<a href="#rule">above</a>). Additive shifts are a “first-order approximation” in the spec's own words, but every downstream claim uses them as if exact.</li>
+  <li><strong>Elasticity scores.</strong> Values such as 8.2 for training and 9.0 for tools, and the claim that natural frequencies remove “~70% of errors”, have no source <span class="status src">mindware_vs_hardware_audit.md, row 01</span>.</li>
+  <li><strong>AI profiles.</strong> The “frontier LLM” profile (mean ~118, spread ~26) cites no benchmark <span class="status">illustrative</span>.</li>
+</ul>
+
+<h3>Theorems that restate their premises</h3>
+<p>Theorem T4 says majority government self-corrects only when enough voters can verify outcomes. It is “deduced” from A4 and A10, but A10 already states that institutional stability depends on accessibility relative to decision quorums. The Module V “Complexity–Democracy Divergence Law” makes the same claim with no evidence. Read side by side with the post, these sections put its political conclusion into formal notation. They add no data to it.</p>
+
+<h3>Counts drift between files</h3>
+<ul>
+  <li>The 18 test items cover 9 axes; the taxonomy later has 14 domains, then 24. No test item covers domains 15–24.</li>
+  <li>The first file's tier table starts at T1 ≤ 85; later files add T0 ≤ 70 and shift T1 to 71–85.</li>
+  <li>Test item AX3-FIN-05 advertises “+15% expected return”, but its own wording (95% of years +25%, 5% of years −100%) gives +18.75%, as its score-1 signature says <span class="status">my arithmetic</span>.</li>
+</ul>
+
+<h3>Research borrowed beyond what it says</h3>
+<ul>
+  <li><strong>Luria's syllogisms (1931).</strong> Cited as the marker of tier T1. Luria tied premise refusal among unschooled Uzbek farmers to schooling and literacy, which disappeared with brief schooling. The tier table ties it to IQ <span class="status">background, not checked here</span>.</li>
+  <li><strong>Gottfredson, Commons, Jaques.</strong> See <a href="#rule">tier bands</a>: only one of the three ties anything to IQ, and that one is not about kinds of reasoning.</li>
+</ul>
+
+<h3>Misreadings to avoid</h3>
+<ul>
+  <li><strong>“The folder found that 2% can think about aggregates.”</strong> It found nothing. It computed 2% from shifts it chose.</li>
+  <li><strong>“Axioms and theorems mean it is proved.”</strong> The axioms were written after the system, to match it; no theorem has a derivation.</li>
+  <li><strong>“The diagnostic bank is a validated test.”</strong> It has never been given to anyone, and its scorer is a prompt for an LLM judge.</li>
+</ul>
+</section>
+
+<section id="checks">
+<h2>Checks run for this page</h2>
+<div class="scroll"><table>
+<thead><tr><th>Claim</th><th>How checked</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Tier band shares (2.3, 13.6, 28, 35, 17, 3.8, 0.4%)</td><td>Normal(100, 15) with half-point cuts</td><td>2.5, 14.2, 26.7, 34.5, 17.7, 4.0, 0.4%: within 1.5 points. Holds</td></tr>
+<tr><td>Accessible pools (84, 55, 21, 4.2%)</td><td>Same distribution, share above each cut</td><td>83.3, 56.6, 22.2, 4.5%. Holds</td></tr>
+<tr><td>Rent case: 50% / 21% / 1.9%</td><td>Share above 100, 112, 131; also 94 and 137 for the other ends of the ranges</td><td>50.0, 21.2, 1.9% (65.5% and 0.7%)</td></tr>
+<tr><td>Ruin item: 0.95<sup>20</sup> ≈ 35.8%</td><td>Recomputed</td><td>35.85%. Holds</td></tr>
+<tr><td>Fraud item: 99 / 1,098 ≈ 9%</td><td>Recomputed</td><td>9.02%. Holds</td></tr>
+<tr><td>Ruin item: “+15% expected return”</td><td>0.95 × 25 − 0.05 × 100</td><td>+18.75%. Does not hold</td></tr>
+<tr><td>Coherence index 0.79 / 0.54 / 0.37</td><td>1 / (1 + σ/15) at σ = 4, 13, 26</td><td>0.789, 0.536, 0.366. Holds</td></tr>
+<tr><td>Test bank size</td><td>Counted items and axes in the JSON</td><td>18 items, 9 axes. Holds</td></tr>
+<tr><td>Post wording</td><td>Read the full text via a public mirror of the post</td><td>Paraphrased above; matches the files' description</td></tr>
+</tbody></table></div>
+<p class="note">Rendered at desktop and phone width with the system in light and dark mode; the page stays light. A reader given only this page's text answered the five opening questions.</p>
+</section>
+
+<section id="decisions">
+<h2>Open decisions</h2>
+<p>These are yours; the page takes no side.</p>
+<ul>
+  <li><strong>What the folder is.</strong> Keeping it as speculative notes changes nothing. Filing it in <code>~/kb</code> would need a status line saying it is unreviewed machine output, so later searches do not treat its numbers as findings.</li>
+  <li><strong>Whether to test any of it.</strong> The four-stage probe is the one part that could produce evidence: run a few items on people or models and see whether the score patterns separate as claimed. Leaving it unrun keeps every number hypothetical.</li>
+  <li><strong>Whether to keep the governance layer.</strong> T4, A10 and the Module V law carry the post's political conclusion. Keeping them ties the taxonomy to that argument; removing them leaves the cognitive part standing on its own.</li>
+  <li><strong>Whether to fix the internal errors.</strong> The +15% item and the 9-versus-24 domain gap are the concrete ones.</li>
+</ul>
+</section>
+
+<section id="sources">
+<h2>Sources and what was not checked</h2>
+<h3 id="status">Status marks</h3>
+<ul>
+  <li><span class="status src">source: …</span> stated in the named file or the post.</li>
+  <li><span class="status">machine output</span> written by the agent, reviewed by nobody.</li>
+  <li><span class="status">unsourced</span> a number the files state without any source.</li>
+  <li><span class="status">background</span> general knowledge I brought; not in the files and not re-checked today.</li>
+  <li><span class="status">attributed, not checked</span> a citation in the files I did not open.</li>
+  <li><span class="status">illustrative</span> shaped like data but not data.</li>
+  <li><span class="status">my arithmetic</span> computed for this page from the files' numbers.</li>
+</ul>
+<h3>Files read</h3>
+<p>All in <code>~/.t3/scratch/2026-11-19-https-x-com-devon-eriksen-270a0045/</code>. Read in full: <code>axiomatic_system.md</code>, <code>taxonomy_v2_spec.md</code>, <code>cognitive_complexity_rubric_and_bank.md</code>. Read in part: <code>complete_theoretical_taxonomy.md</code> (Modules III–VI), <code>mindware_vs_hardware_audit.md</code> (§1, rows 01–08, §4), <code>phenomenology_and_descriptions.md</code> (meta-law, domain 04), <code>diagnostic_test_bank.json</code> (three items, counts). Headings only: <code>expanded_dimensions_taxonomy.md</code>, <code>instances_and_typologies_catalog.md</code>, the four HTML maps. Also the T3 chat's user prompts and its first reply.</p>
+<h3>Not checked</h3>
+<ul>
+  <li>The body of the two largest files and the four HTML maps, which may hold further contradictions.</li>
+  <li>The cited literature itself (Gottfredson, Halford, Commons, Jaques, Luria, Stanovich, Steiner). Statements about it here are background.</li>
+  <li>Whether any IQ-to-reasoning threshold of this kind exists in published research. I did not run a literature search.</li>
+</ul>
+</section>
+
+</main>
