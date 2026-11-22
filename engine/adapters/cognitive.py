@@ -12,7 +12,7 @@ EXTRACT_PY = CORPUS_DIR / 'visualiser' / 'extract.py'
 TAXONOMY_JSON = CORPUS_DIR / 'visualiser' / 'taxonomy.json'
 
 
-def compile_cognitive(rebuild_extract: bool = True) -> dict:
+def compile_cognitive(rebuild_extract: bool = True, include_private: bool = False) -> dict:
     if rebuild_extract or not TAXONOMY_JSON.exists():
         subprocess.run([sys.executable, '-B', str(EXTRACT_PY)], check=True, timeout=60, capture_output=True)
     raw = json.loads(TAXONOMY_JSON.read_text(encoding='utf-8'))
@@ -65,7 +65,7 @@ def compile_cognitive(rebuild_extract: bool = True) -> dict:
             'data': data,
             'facets': [{
                 'src': f['src'], 'where': f['where'], 'format': 'html', 'content': f['html'],
-            } for f in e.get('facets', [])],
+            } for f in e.get('facets', []) if include_private or 'personal_leverage' not in f.get('src', '')],
         })
         for l in e.get('links', []):
             if l['to'] not in known_ids:
@@ -86,7 +86,7 @@ def compile_cognitive(rebuild_extract: bool = True) -> dict:
 
     cov_files = [{'src': s, 'content_lines': c['content_lines'], 'placed_lines': c['placed']} for s, c in raw.get('coverage', {}).items()]
     overlays = []
-    if raw.get('personal_leverage'):
+    if include_private and raw.get('personal_leverage'):
         overlays.append({
             'id': 'personal-leverage-v2',
             'title': 'Personal Leverage Allocation (Profile v2.0)',

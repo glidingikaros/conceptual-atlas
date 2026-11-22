@@ -264,6 +264,18 @@ svg.wires path.dim { opacity: .06; }
 .edge-legend { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; margin-block-start: .75rem; font-size: .8125rem; color: var(--web-muted); align-items: center; }
 .leg-item { display: inline-flex; align-items: center; gap: .4rem; }
 .leg-sw { inline-size: 18px; block-size: 0; border-top: 2px solid var(--web-muted); display: inline-block; }
+.leg-key-box {
+  display: inline-flex; align-items: center; justify-content: center; font: 600 .75rem/1 var(--mono);
+  min-inline-size: 20px; block-size: 16px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--line-soft);
+}
+.leg-key-box.is-future { border-style: dashed; opacity: .65; }
+.leg-key-box.is-sup { border-style: dashed; text-decoration: line-through; color: var(--c-dim-ink); }
+.stratum-extra { border-top: 1px dashed var(--line-soft); padding-top: .75rem; }
+.stratum-extra > summary { cursor: pointer; list-style: none; }
+.more-btn { border-style: dashed; color: var(--web-accent); }
+.r-footnotes { margin-top: 1rem; padding-top: .7rem; border-top: 1px solid var(--line-soft); padding-left: 1.2rem; font-size: .875rem; color: var(--web-muted); }
+.r-footnotes li { margin-bottom: .35rem; }
+.fn-ref a { color: var(--web-accent); text-decoration: none; font-family: var(--mono); }
 
 .focus-strip {
   margin-block-start: .85rem; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--r-md);
@@ -271,6 +283,14 @@ svg.wires path.dim { opacity: .06; }
 }
 .focus-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .focus-head h3 { margin: 0; font-size: 1.05rem; }
+@media (max-width: 760px) {
+  .atlas-panel { display: flex; flex-direction: column; }
+  .atlas-panel > .toolbar { order: 1; }
+  .atlas-panel > .era-bar { order: 2; }
+  .atlas-panel > .focus-strip.is-atlas-focus { order: 3; margin-block: 0 .85rem; }
+  .atlas-panel > .strat-wrap, .atlas-panel > .loom-shell { order: 4; }
+  .atlas-panel > .edge-legend { order: 5; }
+}
 
 /* ---------- VIEW 3: BIFOCAL STUDIO (SYNCED RAIL + READER) */
 .bifocal-shell { display: grid; grid-template-columns: minmax(14rem, 18.5rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }

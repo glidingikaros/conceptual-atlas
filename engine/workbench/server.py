@@ -1,17 +1,15 @@
-"""Local Loopback Workbench Server for Conceptual Atlas (Phase 2).
+"""Local Loopback Workbench Server for Conceptual Atlas.
 
-Serves the exact same unified shell + views + plugins as the static plain-web/v1 atlases,
-layered with web/workbench.js for live changed-copy editing across:
-  - interest-profile (via preserved vendor/tv Sandbox/Live atomic home writer)
-  - freud & freud-slice (via TheoryPackStore non-destructive Markdown changed-copy engine)
-  - cognitive-feasibility, thinkers, knowledge-products (read-only + export)
+Architecture (Mode A private bench -> Mode B published atlases):
+  - Theory Packs (freud): authored in your text editor + git; Workbench recompiles live from disk,
+    surfaces structural & epistemic compiler lints, and exports clean public static HTML.
+  - Living Interest Profile (interest-profile): formalised vendor/tv Sandbox/Live atomic home writer.
+  - Reference corpora (cognitive-feasibility-private, thinkers, knowledge-products): preview + export.
 """
 import html as H
 import json
-import os
 import sys
 import threading
-from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -20,9 +18,9 @@ from ..adapters.cognitive import compile_cognitive
 from ..adapters.interests import compile_interests
 from ..adapters.products import compile_products
 from ..adapters.thinkers import compile_thinkers
-from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities
+from ..ir import ROOT, derive_capabilities, lint_theory_pack, validate_ir
 from ..publish import KIT, WEB, publish_one
-from .theory_store import TheoryPackStore, VALID_ROLES
+from ..theory_pack import compile_theory_pack
 
 sys.path.insert(0, str(ROOT / 'vendor'))
 from tv.session import Session as TvSession  # noqa: E402
@@ -30,7 +28,6 @@ from tv.session import Session as TvSession  # noqa: E402
 DATA_DIR = Path('~/Library/Application Support/Conceptual Atlas').expanduser()
 THEORY_PACKS = {
     'freud': ROOT / 'corpora' / 'freud',
-    'freud-slice': ROOT / 'corpora' / 'freud-slice' / 'freud-metapsychology-dreams.md',
 }
 
 
@@ -42,7 +39,6 @@ def _interests_doc_from_session(sess: TvSession) -> tuple[dict, dict]:
     comp_path = Path(paths['companion'])
     base_doc = compile_interests(rec_path, comp_path)
 
-    # Overlay staged changes from tv/session's picture so moves, renames, additions & drawn lines appear live!
     if pv.get('open') and pv.get('entries'):
         base_by_id = {e['id']: e for e in base_doc['entities']}
         entities, relations = [], []
@@ -93,10 +89,6 @@ class WorkbenchApp:
         self.data_dir = Path(data_dir)
         self.lock = threading.RLock()
         self.tv_session = TvSession(mode=mode, data_dir=str(self.data_dir / 'interests'))
-        self.theory_stores = {
-            slug: TheoryPackStore(path, self.data_dir / 'theory' / slug)
-            for slug, path in THEORY_PACKS.items()
-        }
         self._ro_cache = {}
 
     def close(self):
@@ -105,36 +97,50 @@ class WorkbenchApp:
 
     def list_corpora(self) -> list[dict]:
         return [
-            {'id': 'freud', 'title': 'Freudian Psychoanalysis (Full)', 'kind': 'theory', 'editable': True},
-            {'id': 'interest-profile', 'title': f"Interest Profile ({self.tv_session.mode.upper()})", 'kind': 'taxonomy', 'editable': True},
-            {'id': 'cognitive-feasibility', 'title': 'Cognitive Taxonomy & Manual v2.2', 'kind': 'hybrid', 'editable': False},
-            {'id': 'thinkers', 'title': 'Taxonomy of Thinkers (8 dims)', 'kind': 'taxonomy', 'editable': False},
-            {'id': 'knowledge-products', 'title': 'Knowledge-Products Domains', 'kind': 'taxonomy', 'editable': False},
-            {'id': 'freud-slice', 'title': 'Freud Vertical Slice (single .md)', 'kind': 'theory', 'editable': True},
+            {'id': 'freud', 'title': 'Freudian Psychoanalysis (Editor + Git)', 'kind': 'theory', 'editable': False, 'visibility': 'public'},
+            {'id': 'interest-profile', 'title': f"Interest Profile ({self.tv_session.mode.upper()})", 'kind': 'taxonomy', 'editable': True, 'visibility': 'private'},
+            {'id': 'cognitive-feasibility-private', 'title': 'Cognitive Taxonomy + Personal Leverage', 'kind': 'hybrid', 'editable': False, 'visibility': 'private'},
+            {'id': 'cognitive-feasibility', 'title': 'Cognitive Taxonomy (Public Build)', 'kind': 'hybrid', 'editable': False, 'visibility': 'public'},
+            {'id': 'thinkers', 'title': 'Taxonomy of Thinkers (8 sections)', 'kind': 'taxonomy', 'editable': False, 'visibility': 'private'},
+            {'id': 'knowledge-products', 'title': 'Knowledge-Products Domains', 'kind': 'taxonomy', 'editable': False, 'visibility': 'private'},
         ]
 
     def get_corpus(self, slug: str) -> dict:
         with self.lock:
-            if slug in self.theory_stores:
-                doc, wb = self.theory_stores[slug].picture()
+            if slug in THEORY_PACKS:
+                pack_path = THEORY_PACKS[slug]
+                doc = compile_theory_pack(pack_path)
+                errors = validate_ir(doc, strict_coverage=True, check_jsonschema=True)
+                lints = lint_theory_pack(doc)
+                wb = {
+                    'editable': False,
+                    'adapter': 'theory_editor_git',
+                    'source_path': str(pack_path),
+                    'errors': errors,
+                    'lints': lints,
+                    'visibility': 'public',
+                }
             elif slug == 'interest-profile':
                 doc, wb = _interests_doc_from_session(self.tv_session)
+                wb['visibility'] = 'private'
             elif slug == 'cognitive-feasibility':
                 if slug not in self._ro_cache:
-                    self._ro_cache[slug] = compile_cognitive(rebuild_extract=False)
-                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only'}
+                    self._ro_cache[slug] = compile_cognitive(rebuild_extract=False, include_private=False)
+                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only', 'visibility': 'public'}
+            elif slug == 'cognitive-feasibility-private':
+                if slug not in self._ro_cache:
+                    self._ro_cache[slug] = compile_cognitive(rebuild_extract=False, include_private=True)
+                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only', 'visibility': 'private'}
             elif slug == 'thinkers':
                 if slug not in self._ro_cache:
                     self._ro_cache[slug] = compile_thinkers()
-                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only'}
+                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only', 'visibility': 'private'}
             elif slug == 'knowledge-products':
                 if slug not in self._ro_cache:
                     self._ro_cache[slug] = compile_products()
-                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only'}
+                doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only', 'visibility': 'private'}
             else:
                 raise KeyError(slug)
-            wb['relation_vocab'] = sorted(CORE_REL_TYPES.keys())
-            wb['role_vocab'] = sorted(VALID_ROLES)
             return {'doc': doc, 'workbench': wb, 'corpora': self.list_corpora()}
 
     def render_page(self, slug: str) -> str:
@@ -177,22 +183,11 @@ class WorkbenchApp:
         with self.lock:
             if action == 'export':
                 out_html, bundle, doc = publish_one(slug)
-                return {'outcome': 'exported', 'path': str(out_html), 'kb': out_html.stat().st_size // 1024, 'message': f'Exported static HTML atlas: {out_html.name} ({out_html.stat().st_size // 1024} KB)'}
-            if slug in self.theory_stores:
-                st = self.theory_stores[slug]
-                if action == 'change':
-                    return st.change(body)
-                if action == 'take-back':
-                    return st.take_back(body['cid'], bool(body.get('confirm')))
-                if action == 'throw-away':
-                    return st.throw_away()
-                if action == 'preview':
-                    return st.preview()
-                if action == 'accept':
-                    return st.accept(body.get('fingerprint'))
-                if action == 'undo-accept':
-                    return st.undo_accept(body['folder'])
-                raise ValueError(action)
+                rel = out_html.relative_to(ROOT)
+                return {
+                    'outcome': 'exported', 'path': str(out_html), 'kb': out_html.stat().st_size // 1024,
+                    'message': f'Exported static HTML atlas: {rel} ({out_html.stat().st_size // 1024} KB)',
+                }
             if slug == 'interest-profile':
                 s = self.tv_session
                 if action == 'change':
@@ -217,7 +212,7 @@ class WorkbenchApp:
                     s.reset_sandbox()
                     return {'outcome': 'none', 'message': 'Sandbox reset to fresh copies of live interests.yaml & companion.'}
                 raise ValueError(action)
-            return {'outcome': 'read-only', 'message': f'{slug} is read-only.'}
+            return {'outcome': 'read-only', 'message': f'{slug} is authored in your editor + git (save & reload to recompile).'}
 
 
 def make_server(app: WorkbenchApp, host: str = '127.0.0.1', port: int = 5730) -> ThreadingHTTPServer:

@@ -1,40 +1,45 @@
 # Conceptual Atlas
 
-Unified structural rendering and editing engine for **taxonomies, ontologies, and theories** — consolidating the formally verified changed-copy engine of `taxonomy-visualiser` with the multi-file zero-drop compiler, typed-graph reader, and `plain-web/v1` static publisher of the Cognitive Taxonomy Visualiser.
+Unified structural rendering and publishing engine for **published Conceptual Atlases** (Mode B) backed by a **private authoring bench** (Mode A) for living taxonomies and multi-chapter theories.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the 4-layer design and [schema/ir-v1.schema.json](schema/ir-v1.schema.json) for the Canonical IR v1 contract.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and [schema/ir-v1.schema.json](schema/ir-v1.schema.json) for the Canonical IR v1 contract.
+
+## Privacy & Delivery Boundary (Promise P4)
+
+- **Public atlases (`dist/public/`, tracked):** zero-dependency single-file `plain-web/v1` HTML (`freud.html`, `cognitive-feasibility.html`), stripped of all personal overlays and private data.
+- **Private bench atlases (`dist/private/`, gitignored):** `interest-profile.html`, `cognitive-feasibility-private.html` (with personal leverage overlay), `thinkers.html`, and `knowledge-products.html`.
 
 ## Quick start
 
-### 1. Local Bifocal Workbench (Phase 2 — Live Editing + Static Export)
+### 1. Local Authoring Workbench (Mode A)
 
 ```bash
 python3 -B run.py
 ```
 
 Opens at `http://127.0.0.1:5730/c/freud` (Ctrl-C to stop; nothing runs in the background afterward):
-- **Corpus switcher** across `freud` (Full 5-chapter Theory Pack), `interest-profile` (Sandbox by default; toggle to Live `~/kb/profile/interests.yaml` v2.0 + `interests-taxonomy.md` v2.0), `cognitive-feasibility` v2.2, `thinkers`, `knowledge-products`, and `freud-slice`.
-- **Non-destructive Changed Copy** on both Theory Packs (`rename`, `add_entity`, typed `link`/`unlink`, `set_role`) and `interest-profile` (`move`, `rename`, `draw`/`unlink` `see_also`), with `Take back` (cascade dependency check), unified **Preview Diff & Accept**, automatic backups with **Undo**, and one-click **Export Static HTML Atlas**.
+- **Theory Packs (`freud`):** authored in your text editor + `git`; the Workbench recompiles live from disk, surfaces structural & epistemic compiler lints (anachronistic edges, unbacked prose `[[refs]]`, superseded dependencies, role/edge mismatches, missing page locators, cycles), and exports public static HTML.
+- **Living Interest Profile (`interest-profile`):** Sandbox by default, backed by `vendor/tv/` atomic changed-copy editing (`move`, `rename`, `draw`/`unlink` `see_also`, Preview Diff & Accept, backups & Undo).
+- **Reference Corpora:** `cognitive-feasibility` (public & private-leverage builds), `thinkers`, and `knowledge-products`.
 
-### 2. Static Offline Atlases (Phase 1 — `plain-web/v1`)
+### 2. Static Offline Atlases (Mode B — `plain-web/v1`)
 
 ```bash
-python3 -B -m engine.publish all
-open dist/index.html
+python3 -B -m engine.publish public   # -> dist/public/ (safe to share)
+python3 -B -m engine.publish private  # -> dist/private/ (gitignored)
+python3 -B -m engine.publish all      # -> both
 ```
-
-Builds zero-server, mobile-verified single-file HTML atlases in `dist/` (`freud.html`, `cognitive-feasibility.html`, `interest-profile.html`, `thinkers.html`, `knowledge-products.html`, plus `index.html`).
 
 ## Tests
 
-Unified IR v1, Theory Pack P3 gate, JSON Schema Draft 2020-12, Workbench, and live v2.0 `interests.yaml` sandbox round-trip tests:
+Unified IR v1, `mdlite`, Theory Pack linter, privacy boundary, and Workbench tests (9 tests):
 
 ```bash
 python3 -B -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-Preserved rev4 / Mac v1 core, Hypothesis property, and bug-fix tests (127 tests for `vendor/tv/`):
+Legacy `vendor/tv/` core (`core.py` formally verified), Hypothesis property, bug-fix, and live v2.0 real-copy tests (139 tests):
 
 ```bash
-PYTHONPATH=vendor:tests/tv_legacy ~/projects/taxonomy-visualiser/app/.venv-test/bin/python -m unittest test_fixes test_properties test_rev4_suite
+PYTHONPATH=vendor:tests/tv_legacy ~/projects/taxonomy-visualiser/app/.venv-test/bin/python -m unittest test_fixes test_properties test_rev4_suite test_real_copies
 ```

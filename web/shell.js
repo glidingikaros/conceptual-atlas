@@ -1,4 +1,4 @@
-/* Conceptual Atlas — Unified Shell (IR index, modes, / combobox search, slide-over drawer, plugin hooks) */
+/* Conceptual Atlas — Unified Shell (IR index, modes, URL deep-linking, / combobox search, slide-over drawer, plugin hooks) */
 (() => {
 'use strict';
 
@@ -7,18 +7,25 @@ const E = new Map(D.entities.map((e) => [e.id, e]));
 const OUT = new Map();
 const IN = new Map();
 const KIDS = new Map();
+const KID_SEEN = new Map();
+
+function addKid(parentId, child) {
+  if (!parentId || !child || !E.has(parentId) || parentId === child.id) return;
+  if (!KID_SEEN.has(parentId)) { KID_SEEN.set(parentId, new Set()); KIDS.set(parentId, []); }
+  const seen = KID_SEEN.get(parentId);
+  if (!seen.has(child.id)) { seen.add(child.id); KIDS.get(parentId).push(child); }
+}
 
 for (const e of D.entities) {
   OUT.set(e.id, []);
   IN.set(e.id, []);
-  if (e.parent) {
-    if (!KIDS.has(e.parent)) KIDS.set(e.parent, []);
-    KIDS.get(e.parent).push(e);
-  }
+  if (e.parent) addKid(e.parent, e);
 }
 for (const r of D.relations) {
   if (OUT.has(r.from)) OUT.get(r.from).push(r);
   if (IN.has(r.to)) IN.get(r.to).push(r);
+  // Honor Invariant 3: build hierarchy from part_of edges when parent is omitted
+  if (r.rel === 'part_of' && E.has(r.from) && E.has(r.to)) addKid(r.to, E.get(r.from));
 }
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -88,9 +95,33 @@ const TEXT = new Map(D.entities.map((e) => [
   `${e.id} ${e.code || ''} ${e.title} ${e.subtitle || ''} ${e.citation || ''} ${(e.facets || []).map((f) => strip(f.content)).join(' ')}`.toLowerCase(),
 ]));
 
+function appendWithMore(container, items, cap, renderItem) {
+  const shown = items.slice(0, cap);
+  for (const item of shown) {
+    const node = renderItem(item);
+    if (node) container.append(node);
+  }
+  const rest = items.length - shown.length;
+  if (rest > 0) {
+    const btn = el('button', {
+      type: 'button', class: 'chipb more-btn',
+      onclick: () => {
+        btn.remove();
+        for (const item of items.slice(cap)) {
+          const node = renderItem(item);
+          if (node) container.append(node);
+        }
+      },
+    }, `+${rest} more (show all ${items.length})`);
+    container.append(btn);
+  }
+  return container;
+}
+
 const CA = {
   D, E, OUT, IN, KIDS, TEXT,
   $, $$, el, sv, ico, strip, plural, ent, relMeta, kindLabel, kindPlural, displayTitle, roleClass, roleLabel,
+  appendWithMore,
   views: {},
   plugins: [],
   drawerEnhancers: [],
@@ -100,6 +131,7 @@ const CA = {
     drawerId: null,
     readerId: null,
     selectedId: null,
+    eraYear: null,
   },
   wireTablist(container, getIds, getCur, onPick) {
     container.addEventListener('keydown', (ev) => {
@@ -122,8 +154,36 @@ const CA = {
   },
 };
 
-function showMode(id) {
+function parseHash() {
+  const raw = location.hash.slice(1).trim();
+  if (!raw) return {};
+  if (!raw.includes('=')) {
+    return E.has(raw) ? { node: raw, drawer: '1' } : {};
+  }
+  const out = {};
+  for (const part of raw.split('&')) {
+    const [k, v] = part.split('=');
+    if (k && v != null) out[decodeURIComponent(k)] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function syncUrl(push = false) {
+  const p = new URLSearchParams();
+  if (CA.state.mode) p.set('view', CA.state.mode);
+  if (CA.state.eraYear) p.set('era', String(CA.state.eraYear));
+  const node = CA.state.drawerId || (CA.state.mode === 'bifocal_studio' ? CA.state.readerId : CA.state.selectedId);
+  if (node) p.set('node', node);
+  if (CA.state.drawerId) p.set('drawer', '1');
+  const next = '#' + p.toString();
+  if (location.hash === next) return;
+  if (push) history.pushState(null, '', next);
+  else history.replaceState(null, '', next);
+}
+
+function showMode(id, opts = {}) {
   if (!CA.modes.some((m) => m.id === id)) return;
+  const changed = CA.state.mode !== id;
   CA.state.mode = id;
   for (const m of CA.modes) {
     const on = m.id === id;
@@ -133,30 +193,32 @@ function showMode(id) {
     if (panel) panel.hidden = !on;
   }
   const active = CA.modes.find((m) => m.id === id);
-  if (active && active.onShow) requestAnimationFrame(() => active.onShow());
+  if (active && active.onShow) active.onShow();
+  if (!opts.silent && changed) syncUrl(Boolean(opts.push));
 }
 
 function openInReader(id) {
   if (!E.has(id)) return;
   CA.state.readerId = id;
   if (CA.modes.some((m) => m.id === 'bifocal_studio')) {
-    showMode('bifocal_studio');
+    showMode('bifocal_studio', { push: true });
     if (CA.refreshBifocal) CA.refreshBifocal();
+    syncUrl(false);
   } else {
-    openDrawer(id);
+    openDrawer(id, { push: true });
   }
 }
 
 function openEntity(id) {
   if (!E.has(id)) return;
-  if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
-  openDrawer(id);
+  openDrawer(id, { push: true });
 }
 
-function openDrawer(id) {
+function openDrawer(id, opts = {}) {
   const e = E.get(id);
   if (!e) return;
   CA.state.drawerId = id;
+  if (!opts.silent) syncUrl(Boolean(opts.push));
   const dr = $('#drawer');
   const bd = $('#drawer-backdrop');
   dr.innerHTML = '';
@@ -175,44 +237,44 @@ function openDrawer(id) {
         el('div', { class: 'chips', style: { marginBottom: '.4rem' } }, ...tags),
         el('h2', { id: 'drawer-title', style: { margin: '0', fontSize: '1.25rem', lineHeight: '1.22' }, text: displayTitle(e) }),
         e.citation ? el('p', { class: 'cap', style: { margin: '.25rem 0 0', fontFamily: 'var(--mono)' }, text: e.citation }) : null),
-      el('button', { type: 'button', class: 'd-close', 'aria-label': 'Close inspector', onclick: closeDrawer }, ico('close'))),
+      el('button', { type: 'button', class: 'd-close', 'aria-label': 'Close inspector', onclick: () => closeDrawer() }, ico('close'))),
   );
 
   // Quick cross-zoom jump actions
   const jumps = [];
   if (CA.modes.some((m) => m.id === 'bifocal_studio') && e.facets && e.facets.length) {
-    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer(); openInReader(e.id); } }, 'Open in Reader ', ico('arrow-right')));
+    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer({ silent: true }); openInReader(e.id); } }, 'Open in Reader ', ico('arrow-right')));
   }
   if (CA.modes.some((m) => m.id === 'argumentative_loom') && e.loom_col) {
-    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer(); CA.focusInLoom && CA.focusInLoom(e.id); } }, 'Focus in Loom ', ico('arrow-right')));
+    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer({ silent: true }); CA.focusInLoom && CA.focusInLoom(e.id); } }, 'Focus in Loom ', ico('arrow-right')));
   }
-  if (CA.modes.some((m) => m.id === 'stratified_atlas') && e.stratum) {
-    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer(); CA.focusInAtlas && CA.focusInAtlas(e.id); } }, 'Focus on Atlas ', ico('arrow-right')));
+  if (CA.modes.some((m) => m.id === 'stratified_atlas')) {
+    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer({ silent: true }); CA.focusInAtlas && CA.focusInAtlas(e.id); } }, 'Focus on Atlas ', ico('arrow-right')));
   }
   if (jumps.length) dr.append(el('div', { class: 'chips', style: { marginBottom: '.75rem' } }, ...jumps));
 
-  // Plugin enhancers (e.g. Cognitive domain milestones / apply shift on ladder)
+  // Plugin enhancers
   for (const fn of CA.drawerEnhancers) {
     const node = fn(e);
     if (node) dr.append(node);
   }
 
-  // Facets (prose + provenance)
+  // Facets (prose + sources)
   if (e.facets && e.facets.length) {
-    const sec = el('div', { class: 'd-sec' }, el('h3', { text: `Provenance & content (${e.facets.length})` }));
+    const sec = el('div', { class: 'd-sec' }, el('h3', { text: `Notes & sources (${e.facets.length})` }));
     e.facets.forEach((f, idx) => {
       const box = el('details', { class: 'facet-box', open: idx === 0 },
         el('summary', { text: `${f.src} · ${f.where}` }),
         el('div', { class: 'r-prose', style: { marginTop: '.55rem' }, html: f.format === 'html' ? f.content : `<pre>${f.content}</pre>` }));
       for (const btn of $$('.ref-chip', box)) {
-        btn.addEventListener('click', () => openDrawer(btn.dataset.ref));
+        btn.addEventListener('click', () => openDrawer(btn.dataset.ref, { push: true }));
       }
       sec.append(box);
     });
     dr.append(sec);
   }
 
-  // Typed outgoing & incoming relations
+  // Typed outgoing & incoming relations (with +N more expansion)
   const groups = new Map();
   const addG = (label, targetId) => {
     if (!E.has(targetId)) return;
@@ -225,9 +287,12 @@ function openDrawer(id) {
   if (groups.size) {
     const sec = el('div', { class: 'd-sec' }, el('h3', { text: 'Typed relations' }));
     for (const [label, ids] of groups) {
+      const chips = el('div', { class: 'chips' });
+      appendWithMore(chips, ids, 24, (tid) =>
+        el('button', { type: 'button', class: 'chipb', onclick: () => openDrawer(tid, { push: true }) }, displayTitle(ent(tid))));
       sec.append(
         el('div', { class: 'cap', style: { marginTop: '.45rem', marginBottom: '.25rem', fontWeight: '600' }, text: `${label} (${ids.length})` }),
-        el('div', { class: 'chips' }, ...ids.slice(0, 24).map((tid) => el('button', { type: 'button', class: 'chipb', onclick: () => openDrawer(tid) }, displayTitle(ent(tid))))),
+        chips,
       );
     }
     dr.append(sec);
@@ -240,14 +305,40 @@ function openDrawer(id) {
   dr.focus();
 }
 
-function closeDrawer() {
+function closeDrawer(opts = {}) {
   if (!CA.state.drawerId) return;
   CA.state.drawerId = null;
+  if (!opts.silent) syncUrl(false);
   const dr = $('#drawer');
   const bd = $('#drawer-backdrop');
   dr.classList.remove('is-open');
   document.documentElement.classList.remove('drawer-open');
   setTimeout(() => { if (!CA.state.drawerId) { dr.hidden = true; bd.hidden = true; } }, 220);
+}
+
+function applyHashState() {
+  const h = parseHash();
+  if (h.era && CA.setAtlasEra) CA.setAtlasEra(parseInt(h.era, 10), { silent: true });
+  if (h.view && CA.modes.some((m) => m.id === h.view)) {
+    showMode(h.view, { silent: true });
+  }
+  if (h.node && E.has(h.node)) {
+    if (h.drawer === '1') {
+      openDrawer(h.node, { silent: true });
+    } else {
+      closeDrawer({ silent: true });
+      if (CA.state.mode === 'bifocal_studio') {
+        CA.state.readerId = h.node;
+        if (CA.refreshBifocal) CA.refreshBifocal();
+      } else if (CA.state.mode === 'argumentative_loom' && CA.focusInLoom) {
+        CA.focusInLoom(h.node, { silent: true });
+      } else if (CA.state.mode === 'stratified_atlas' && CA.focusInAtlas) {
+        CA.focusInAtlas(h.node, { silent: true });
+      }
+    }
+  } else if (!h.drawer) {
+    closeDrawer({ silent: true });
+  }
 }
 
 function initSearch() {
@@ -331,14 +422,17 @@ CA.openDrawer = openDrawer;
 CA.closeDrawer = closeDrawer;
 CA.openEntity = openEntity;
 CA.openInReader = openInReader;
+CA.syncUrl = syncUrl;
 window.CA = CA;
 
 window.__CA_BOOT__ = function boot() {
-  // Meta strip
-  const covFiles = D.coverage.files || [];
-  const placed = covFiles.reduce((a, f) => a + f.placed_lines, 0);
-  const total = covFiles.reduce((a, f) => a + f.content_lines, 0);
-  $('#intro-meta').textContent = `${plural(D.entities.length, 'entity', 'entities')} · ${plural(D.relations.length, 'relation')} · P3 coverage ${placed}/${total}`;
+  // Clean reader-facing metadata (keep P3 coverage audit inside Archive)
+  const metaParts = [plural(D.entities.length, 'entry', 'entries'), plural(D.relations.length, 'relation')];
+  if (D.eras && D.eras.length) {
+    const yrs = D.eras.map((e) => e.year).sort((a, b) => a - b);
+    metaParts.push(`${D.eras.length} eras (${yrs[0]}–${yrs[yrs.length - 1]})`);
+  }
+  $('#intro-meta').textContent = metaParts.join(' · ');
 
   // Collect active workspace modes (views + plugins)
   const viewOrder = ['stratified_atlas', 'domain_map', 'multi_dimension', 'argumentative_loom', 'bifocal_studio', 'outline'];
@@ -357,7 +451,6 @@ window.__CA_BOOT__ = function boot() {
   }
   if (CA.views.archive) modes.push(CA.views.archive());
 
-  // Move Bifocal Reader first for hybrid corpora with plugins (like Cognitive Feasibility)
   if ((D.corpus.plugins || []).includes('cognitive')) {
     const idx = modes.findIndex((m) => m.id === 'bifocal_studio');
     if (idx > 0) modes.unshift(...modes.splice(idx, 1));
@@ -370,7 +463,7 @@ window.__CA_BOOT__ = function boot() {
     nav.append(el('button', {
       type: 'button', role: 'tab', class: 'mode-tab', id: 'mode-' + m.id, 'data-tab': m.id,
       'aria-controls': 'panel-' + m.id, 'aria-selected': 'false', tabindex: '-1',
-      onclick: () => showMode(m.id),
+      onclick: () => showMode(m.id, { push: true }),
     }, m.label));
     m.panel.id = 'panel-' + m.id;
     m.panel.setAttribute('role', 'tabpanel');
@@ -378,17 +471,17 @@ window.__CA_BOOT__ = function boot() {
     m.panel.hidden = true;
     stage.append(m.panel);
   }
-  CA.wireTablist(nav, () => modes.map((m) => m.id), () => CA.state.mode, showMode);
+  CA.wireTablist(nav, () => modes.map((m) => m.id), () => CA.state.mode, (id) => showMode(id, { push: true }));
 
-  $('#brand-home').addEventListener('click', () => { if (modes[0]) showMode(modes[0].id); });
-  $('#drawer-backdrop').addEventListener('click', closeDrawer);
+  $('#brand-home').addEventListener('click', () => { if (modes[0]) showMode(modes[0].id, { push: true }); });
+  $('#drawer-backdrop').addEventListener('click', () => closeDrawer());
 
   initSearch();
   initTheme();
-  if (modes[0]) showMode(modes[0].id);
+  if (modes[0]) showMode(modes[0].id, { silent: true });
 
-  const hash = location.hash.slice(1);
-  if (hash && E.has(hash)) openDrawer(hash);
+  applyHashState();
+  window.addEventListener('popstate', applyHashState);
   window.addEventListener('resize', () => {
     const active = CA.modes.find((m) => m.id === CA.state.mode);
     if (active && active.onShow) active.onShow();

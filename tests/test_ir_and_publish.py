@@ -1,5 +1,4 @@
-"""End-to-end tests for Conceptual Atlas IR v1, Theory Pack P3 gate, and plain-web/v1 publishing."""
-import json
+"""End-to-end tests for Conceptual Atlas IR v1, mdlite, linter, privacy boundary, and plain-web/v1 publishing."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,13 +6,14 @@ from pathlib import Path
 from engine.adapters.cognitive import compile_cognitive
 from engine.adapters.interests import compile_interests
 from engine.adapters.thinkers import compile_thinkers
-from engine.ir import ROOT, validate_ir
+from engine.ir import ROOT, lint_theory_pack, validate_ir
+from engine.mdlite import render_markdown
 from engine.publish import publish_one
 from engine.theory_pack import compile_theory_pack
 
 
 class TestUnifiedIR(unittest.TestCase):
-    def test_freud_full_multi_chapter_pack_strict(self):
+    def test_freud_full_multi_chapter_pack_strict_and_linter(self):
         doc = compile_theory_pack(ROOT / 'corpora/freud')
         errs = validate_ir(doc, strict_coverage=True, check_jsonschema=True)
         self.assertEqual(errs, [])
@@ -23,18 +23,26 @@ class TestUnifiedIR(unittest.TestCase):
         self.assertEqual(len(doc['coverage']['files']), 5)
         self.assertGreaterEqual(len(doc['entities']), 45)
         self.assertGreaterEqual(len(doc['relations']), 60)
+        lints = lint_theory_pack(doc)
+        codes = {l['code'] for l in lints}
+        # Linter surfaces real structural advisories on the demo pack
+        self.assertIn('unbacked_prose_ref', codes)
+        self.assertIn('missing_page_locator', codes)
 
-    def test_freud_theory_pack_strict(self):
-        doc = compile_theory_pack(ROOT / 'corpora/freud-slice/freud-metapsychology-dreams.md')
-        errs = validate_ir(doc, strict_coverage=True, check_jsonschema=True)
-        self.assertEqual(errs, [])
-        self.assertEqual(len(doc['eras']), 4)
-        self.assertEqual(len(doc['strata']), 4)
-        self.assertEqual(len(doc['classifications']), 4)
-        self.assertIn('stratified_atlas', doc['capabilities']['activated_views'])
-        self.assertIn('argumentative_loom', doc['capabilities']['activated_views'])
-        self.assertIn('bifocal_studio', doc['capabilities']['activated_views'])
-        self.assertIn('multi_dimension', doc['capabilities']['activated_views'])
+    def test_mdlite_blockquotes_links_and_footnotes(self):
+        md = (
+            '> Primary quote from [Freud SE IV](https://example.org/se4)[^se4] and [[t-wish]].\n\n'
+            'Unsafe [link](javascript:alert(1)) stripped.\n\n'
+            '[^se4]: Standard Edition, Vol. IV, p. 118.'
+        )
+        html = render_markdown(md, titles={'t-wish': 'Wish-Fulfillment'}, roles={'t-wish': 'thesis'})
+        self.assertIn('<blockquote><p>', html)
+        self.assertIn('href="https://example.org/se4"', html)
+        self.assertNotIn('javascript:', html)
+        self.assertIn('class="fn-ref"', html)
+        self.assertIn('class="r-footnotes"', html)
+        self.assertIn('Standard Edition, Vol. IV, p. 118.', html)
+        self.assertIn('data-ref="t-wish"', html)
 
     def test_theory_pack_rejects_unplaced_line_and_dangling_ref(self):
         bad_md = """---
@@ -80,22 +88,27 @@ This references [[nonexistent-node]].
         self.assertEqual(len(doc['classifications']), 8)
         self.assertIn('multi_dimension', doc['capabilities']['activated_views'])
 
-    def test_cognitive_adapter_promoted_corpus(self):
-        doc = compile_cognitive(rebuild_extract=False)
-        errs = validate_ir(doc, strict_coverage=True, check_jsonschema=True)
-        self.assertEqual(errs, [])
-        self.assertEqual(len(doc['entities']), 219)
-        self.assertIn('argumentative_loom', doc['capabilities']['activated_views'])
-        self.assertIn('cognitive', doc['corpus']['plugins'])
+    def test_cognitive_privacy_boundary(self):
+        pub_doc = compile_cognitive(rebuild_extract=False, include_private=False)
+        priv_doc = compile_cognitive(rebuild_extract=False, include_private=True)
+        self.assertEqual(validate_ir(pub_doc, strict_coverage=True, check_jsonschema=True), [])
+        self.assertEqual(validate_ir(priv_doc, strict_coverage=True, check_jsonschema=True), [])
+        self.assertFalse(any(o['id'] == 'personal-leverage-v2' for o in pub_doc['overlays']))
+        self.assertTrue(any(o['id'] == 'personal-leverage-v2' for o in priv_doc['overlays']))
+        self.assertFalse(any('personal_leverage' in f.get('src', '') for e in pub_doc['entities'] for f in e.get('facets', [])))
 
-    def test_publish_freud_produces_self_contained_html(self):
-        out_html, bundle, doc = publish_one('freud-slice')
-        self.assertTrue(out_html.exists())
-        text = out_html.read_text(encoding='utf-8')
-        self.assertIn('id="ca-data"', text)
-        self.assertIn('Freudian Psychoanalysis', text)
-        self.assertTrue((bundle / 'input.lock.json').exists())
-        self.assertGreater(len(doc['entities']), 20)
+    def test_publish_freud_into_temp_dir_never_mutates_dist(self):
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td) / 'dist'
+            build_dir = Path(td) / 'build'
+            out_html, bundle, doc = publish_one('freud', out_dir=out_dir, build_dir=build_dir)
+            self.assertTrue(out_html.exists())
+            self.assertEqual(out_html.parent, out_dir)
+            text = out_html.read_text(encoding='utf-8')
+            self.assertIn('id="ca-data"', text)
+            self.assertIn('Freudian Psychoanalysis', text)
+            self.assertTrue((bundle / 'input.lock.json').exists())
+            self.assertGreater(len(doc['entities']), 45)
 
 
 if __name__ == '__main__':

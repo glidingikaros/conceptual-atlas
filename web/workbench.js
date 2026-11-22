@@ -1,10 +1,13 @@
-/* Conceptual Atlas Phase 2 — Live Bifocal Workbench Layer (loaded only by run.py, never in static exports) */
+/* Conceptual Atlas — Local Workbench Layer (loaded only by run.py, never in static exports)
+ * - interest-profile: formalised vendor/tv Sandbox/Live changed-copy editing
+ * - theory packs: editor + git authoring workflow with live-reload + structural compiler lints
+ */
 (() => {
 'use strict';
 const WB_BOOT = window.__CA_WORKBENCH__;
 if (!WB_BOOT) return;
 const CA = window.CA;
-const { D, E, OUT, $, el, displayTitle } = CA;
+const { D, $, el, displayTitle } = CA;
 const SLUG = WB_BOOT.slug;
 const WB = WB_BOOT.workbench;
 const CORPORA = WB_BOOT.corpora || [];
@@ -71,137 +74,56 @@ function openDiffModal(preview) {
         type: 'button', class: 'pill-btn', 'aria-pressed': 'true',
         onclick: async () => {
           dlg.close();
-          const payload = WB.adapter === 'tv_interests' ? { stamp: preview.stamp } : { fingerprint: preview.fingerprint };
-          await runAction('accept', payload);
+          await runAction('accept', { stamp: preview.stamp });
         },
       }, 'Accept & Write Files')));
   document.body.append(dlg);
   dlg.showModal();
 }
 
-function openAddEntityModal() {
-  let dlg = $('#wb-add-dlg');
-  if (dlg) dlg.remove();
-  const idInp = el('input', { type: 'text', placeholder: 'e.g. t-sublimation', required: true });
-  const titleInp = el('input', { type: 'text', placeholder: 'Title of claim / concept', required: true });
-  const subInp = el('input', { type: 'text', placeholder: 'Short one-line subtitle' });
-  const citeInp = el('input', { type: 'text', placeholder: 'Primary citation (optional)' });
-  const yrInp = el('input', { type: 'number', placeholder: 'Year (e.g. 1915)' });
-  const proseInp = el('textarea', { rows: '3', placeholder: 'Prose passage anchored to this entity…' });
-  const roleSel = el('select', {}, ...(WB.role_vocab || ['thesis']).map((r) => el('option', { value: r, selected: r === 'thesis' }, r)));
-  const subSel = el('select', {}, el('option', { value: '' }, '(no subtheory)'),
-    ...D.entities.filter((e) => e.kind === 'subtheory').map((s) => el('option', { value: s.id }, s.title)));
-  const colSel = el('select', {}, el('option', { value: '' }, '(not in Loom)'),
-    ...(D.loom_columns || []).map((c) => el('option', { value: c.id }, c.title)));
-  const chSel = el('select', {}, ...(WB.chapters || []).map((c) => el('option', { value: c }, c)));
-
-  dlg = el('dialog', { id: 'wb-add-dlg', class: 'wb-dlg' },
-    el('h3', { style: { margin: '0 0 .65rem' }, text: 'Add entity (staged in changed copy)' }),
-    el('div', { class: 'wb-form-grid' },
-      el('label', {}, 'ID (slug)', idInp),
-      el('label', {}, 'Title', titleInp),
-      el('label', {}, 'Subtitle', subInp),
-      el('label', {}, 'Role', roleSel),
-      el('label', {}, 'Subtheory', subSel),
-      el('label', {}, 'Loom column', colSel),
-      el('label', {}, 'Year introduced', yrInp),
-      el('label', {}, 'Chapter file', chSel),
-      el('label', { style: { gridColumn: '1 / -1' } }, 'Citation', citeInp),
-      el('label', { style: { gridColumn: '1 / -1' } }, 'Passage', proseInp)),
-    el('div', { class: 'chips', style: { marginTop: '1rem', justifyContent: 'flex-end' } },
-      el('button', { type: 'button', class: 'chipb', onclick: () => dlg.close() }, 'Cancel'),
-      el('button', {
-        type: 'button', class: 'pill-btn', 'aria-pressed': 'true',
-        onclick: async () => {
-          if (!idInp.value.trim() || !titleInp.value.trim()) return;
-          dlg.close();
-          await runAction('change', {
-            id: uid(), kind: 'add_entity', entry: idInp.value.trim(), title: titleInp.value.trim(),
-            subtitle: subInp.value.trim(), role: roleSel.value, subtheory: subSel.value || null,
-            loom_col: colSel.value || null, introduced: yrInp.value ? parseInt(yrInp.value, 10) : null,
-            chapter: chSel.value || null, citation: citeInp.value.trim(), prose: proseInp.value.trim(),
-          });
-        },
-      }, 'Stage Entity')));
-  document.body.append(dlg);
-  dlg.showModal();
-}
-
-// 1. Inject inline Workbench edit controls into Inspector Drawer
+// 1. Inject inline Workbench edit controls into Inspector Drawer (interests.yaml only)
 CA.drawerEnhancers.push((e) => {
-  if (!WB.editable) return null;
+  if (!WB.editable || WB.adapter !== 'tv_interests') return null;
   const box = el('div', { class: 'd-sec wb-edit-box' }, el('h3', { text: 'Edit (in changed copy)' }));
 
-  // Rename (works for both interests and theory packs)
   const nameInp = el('input', { type: 'text', value: e.title, 'aria-label': 'New title' });
   box.append(el('div', { class: 'wb-row' }, nameInp, el('button', {
     type: 'button', class: 'chipb',
     onclick: () => {
       const v = nameInp.value.trim();
       if (!v || v === e.title) return;
-      if (WB.adapter === 'tv_interests') runAction('change', { id: uid(), kind: 'rename', entry: e.id, name: v });
-      else runAction('change', { id: uid(), kind: 'rename', entry: e.id, title: v });
+      runAction('change', { id: uid(), kind: 'rename', entry: e.id, name: v });
     },
   }, 'Rename')));
 
-  if (WB.adapter === 'tv_interests') {
-    const domains = D.entities.filter((x) => x.kind === 'domain');
-    if (e.kind === 'node') {
-      const domSel = el('select', { 'aria-label': 'Move to domain' },
-        ...domains.map((dm) => el('option', { value: dm.id, selected: dm.id === e.parent }, `${dm.code}: ${dm.title}`)));
-      box.append(el('div', { class: 'wb-row' }, domSel, el('button', {
-        type: 'button', class: 'chipb',
-        onclick: () => { if (domSel.value !== e.parent) runAction('change', { id: uid(), kind: 'move', entry: e.id, to: domSel.value }); },
-      }, 'Move')));
-    }
-    const tgtSel = el('select', { 'aria-label': 'Draw see_also to' },
-      el('option', { value: '' }, 'Draw see_also line to…'),
-      ...D.entities.filter((x) => x.id !== e.id).map((x) => el('option', { value: x.id }, displayTitle(x))));
-    box.append(el('div', { class: 'wb-row' }, tgtSel, el('button', {
+  const domains = D.entities.filter((x) => x.kind === 'domain');
+  if (e.kind === 'node') {
+    const domSel = el('select', { 'aria-label': 'Move to domain' },
+      ...domains.map((dm) => el('option', { value: dm.id, selected: dm.id === e.parent }, `${dm.code}: ${dm.title}`)));
+    box.append(el('div', { class: 'wb-row' }, domSel, el('button', {
       type: 'button', class: 'chipb',
-      onclick: () => { if (tgtSel.value) runAction('change', { id: uid(), kind: 'draw', entry: e.id, to: tgtSel.value }); },
-    }, 'Draw line')));
-  } else if (WB.adapter === 'theory_pack') {
-    const roleSel = el('select', { 'aria-label': 'Epistemic role' },
-      ...(WB.role_vocab || []).map((r) => el('option', { value: r, selected: r === e.epistemic_role }, r)));
-    box.append(el('div', { class: 'wb-row' }, roleSel, el('button', {
-      type: 'button', class: 'chipb',
-      onclick: () => runAction('change', { id: uid(), kind: 'set_role', entry: e.id, role: roleSel.value }),
-    }, 'Set role')));
-
-    const relSel = el('select', { 'aria-label': 'Relation type' },
-      ...['presupposes', 'derives', 'explains', 'evidenced_by', 'challenges', 'rebuts', 'revises', 'supersedes', 'see_also']
-        .map((r) => el('option', { value: r }, r)));
-    const tgtSel = el('select', { 'aria-label': 'Target entity' },
-      el('option', { value: '' }, 'Target entity…'),
-      ...D.entities.filter((x) => x.id !== e.id).map((x) => el('option', { value: x.id }, displayTitle(x))));
-    box.append(el('div', { class: 'wb-row' }, relSel, tgtSel, el('button', {
-      type: 'button', class: 'chipb',
-      onclick: () => { if (tgtSel.value) runAction('change', { id: uid(), kind: 'link', entry: e.id, rel: relSel.value, to: tgtSel.value }); },
-    }, 'Link')));
-
-    const outEdges = OUT.get(e.id) || [];
-    if (outEdges.length) {
-      box.append(el('div', { class: 'chips', style: { marginTop: '.45rem' } }, ...outEdges.map((r) =>
-        el('button', {
-          type: 'button', class: 'chipb', title: 'Remove this relation in changed copy',
-          onclick: () => runAction('change', { id: uid(), kind: 'unlink', entry: r.from, rel: r.rel, to: r.to }),
-        }, `× ${r.rel} → ${r.to}`))));
-    }
+      onclick: () => { if (domSel.value !== e.parent) runAction('change', { id: uid(), kind: 'move', entry: e.id, to: domSel.value }); },
+    }, 'Move')));
   }
+  const tgtSel = el('select', { 'aria-label': 'Draw see_also to' },
+    el('option', { value: '' }, 'Draw see_also line to…'),
+    ...D.entities.filter((x) => x.id !== e.id).map((x) => el('option', { value: x.id }, displayTitle(x))));
+  box.append(el('div', { class: 'wb-row' }, tgtSel, el('button', {
+    type: 'button', class: 'chipb',
+    onclick: () => { if (tgtSel.value) runAction('change', { id: uid(), kind: 'draw', entry: e.id, to: tgtSel.value }); },
+  }, 'Draw line')));
   return box;
 });
 
-// 2. Mount Workbench bar + Changed-Copy Tray after shell boots
+// 2. Mount Workbench bar + Lint panel (Theory Packs) or Changed-Copy tray (Interests)
 const origBoot = window.__CA_BOOT__;
 window.__CA_BOOT__ = function wbBoot() {
   origBoot();
 
-  // Workbench bar above topbar
   const switcher = el('select', {
     'aria-label': 'Switch corpus', class: 'wb-select',
     onchange: (ev) => { location.href = `/c/${ev.target.value}`; },
-  }, ...CORPORA.map((c) => el('option', { value: c.id, selected: c.id === SLUG }, `${c.title}${c.editable ? ' [Edit]' : ' [RO]'}`)));
+  }, ...CORPORA.map((c) => el('option', { value: c.id, selected: c.id === SLUG }, `${c.title} [${c.visibility === 'public' ? 'Public' : 'Private'}]`)));
 
   const bar = el('div', { class: 'wb-bar' },
     el('div', { class: 'wb-bar-left' },
@@ -218,16 +140,42 @@ window.__CA_BOOT__ = function wbBoot() {
       }, WB.mode === 'live' ? 'Back to Sandbox' : 'Open Live Files…') : null,
       WB.adapter === 'tv_interests' && WB.mode === 'sandbox' ? el('button', {
         type: 'button', class: 'chipb', onclick: () => runAction('reset-sandbox', {}),
-      }, 'Reset Sandbox') : null),
+      }, 'Reset Sandbox') : null,
+      WB.adapter === 'theory_editor_git' ? el('span', { class: 'cap', text: 'Author in editor + git' }) : null),
     el('div', { class: 'wb-bar-right' },
-      WB.adapter === 'theory_pack' ? el('button', { type: 'button', class: 'chipb', onclick: openAddEntityModal }, '+ Add Entity') : null,
-      el('button', { type: 'button', class: 'chipb', onclick: () => runAction('export', {}) }, 'Export Static HTML Atlas')));
+      WB.adapter === 'theory_editor_git' ? el('button', { type: 'button', class: 'chipb', onclick: () => location.reload() }, 'Recompile from Disk') : null,
+      el('button', { type: 'button', class: 'chipb', onclick: () => runAction('export', {}) }, `Export ${WB.visibility === 'public' ? 'Public' : 'Private'} HTML`)));
 
   const topbar = $('.topbar');
   topbar.parentElement.insertBefore(bar, topbar);
 
-  // Changed-copy tray at bottom of stage (when editable)
-  if (WB.editable) {
+  // Theory Pack authoring diagnostics (compiler lints — never shown in static exports)
+  if (WB.adapter === 'theory_editor_git') {
+    const lints = WB.lints || [];
+    const warns = lints.filter((l) => l.severity === 'warn');
+    const infos = lints.filter((l) => l.severity !== 'warn');
+    const byCode = new Map();
+    for (const l of lints) {
+      if (!byCode.has(l.code)) byCode.set(l.code, []);
+      byCode.get(l.code).push(l);
+    }
+    const det = el('details', { class: 'wb-tray', open: false },
+      el('summary', { class: 'wb-tray-head' },
+        el('strong', { text: `Authoring Lints · ${warns.length} warnings, ${infos.length} advisories (editor + git workflow)` }),
+        el('span', { class: 'cap', text: WB.source_path || '' })));
+    for (const [code, items] of byCode) {
+      det.append(el('details', { class: 'wb-diff-block' },
+        el('summary', { text: `${code} (${items.length})` }),
+        el('ul', { class: 'wb-chlist', style: { marginTop: '.4rem' } }, ...items.map((it) =>
+          el('li', { class: it.severity === 'warn' ? 'is-bad' : '' },
+            el('span', { text: it.message }),
+            it.entity ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.openDrawer(it.entity) }, it.entity) : null)))));
+    }
+    $('#stage').after(det);
+  }
+
+  // Changed-copy tray at bottom of stage (interests.yaml)
+  if (WB.editable && WB.adapter === 'tv_interests') {
     const cp = WB.copy;
     const chs = (cp && cp.changes) || [];
     const tray = el('section', { class: 'wb-tray', 'aria-label': 'Changed copy' },

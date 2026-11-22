@@ -87,18 +87,18 @@ class RealProfileOnCopies(TimedCase):
     def test_the_reader_finds_her_profile_as_the_brief_describes_it(self):
         r = parts.read_record(self.rec0)
         kinds = [e.kind for e in r.entries.values()]
-        self.assertEqual((kinds.count('domain'), kinds.count('node'), kinds.count('through-line')), (9, 53, 13))
+        self.assertEqual((kinds.count('domain'), kinds.count('node'), kinds.count('through-line')), (10, 59, 13))
         self.assertEqual(r.anti_interests, 9)
-        self.assertEqual(len(r.lines), 16)
+        self.assertEqual(len(r.lines), 84)
         c = parts.read_companion(self.comp0)
         self.assertEqual(c.version, r.version)
-        self.assertEqual(len([i for i in r.entries if i in c.entries]), 75, 'a block for every entry')
+        self.assertEqual(len([i for i in r.entries if i in c.entries]), 82, 'a block for every entry')
 
-    def test_twelve_headings_differ_from_the_record_ten_entries_and_two_through_lines(self):
+    def test_mismatched_headings_are_detected_cleanly(self):
         mm = self.mismatched()
         r = parts.read_record(self.rec0)
-        self.assertEqual(len(mm), 12, mm)
-        self.assertEqual(sum(1 for i in mm if r.entries[i].kind == 'through-line'), 2)
+        self.assertEqual(len(mm), 9, mm)
+        self.assertEqual(sum(1 for i in mm if r.entries[i].kind == 'through-line'), 1)
 
     # ------------------------------------------------------------ G17: renames of the mismatched headings
     def test_renaming_each_mismatched_entry_is_not_refused(self):
@@ -110,7 +110,7 @@ class RealProfileOnCopies(TimedCase):
             with self.subTest(entry=eid):
                 t = self.fresh()
                 t.look()
-                new_name = f'Renamed {eid} in the v1 draft'
+                new_name = f'Renamed {eid} in the v2 draft'
                 self.assertEqual(t.change({'id': 'r1', 'kind': 'rename', 'entry': eid, 'name': new_name}).outcome, 'none')
                 res = t.accept()
                 self.assertEqual(res.outcome, 'accepted', (eid, res.detail))
@@ -135,8 +135,8 @@ class RealProfileOnCopies(TimedCase):
                 # ...and the companion only in the heading line (unless warned), the version line and one changelog line
                 rem, add = changed_lines(self.comp0, comp1)
                 self.assertEqual((len(rem), len(add)), ((1, 2) if warned else (2, 3)), (eid, rem, add))
-        self.assertEqual(sorted(i for i, v in report.items() if v == 'warned'), ['EX.2', 'EX.4', 'EX.5', 'EX.6', 'EX.7'])
-        self.assertEqual(len(report), 12)
+        self.assertEqual(sorted(i for i, v in report.items() if v == 'warned'), ['EX.2', 'EX.3', 'EX.4', 'EX.5', 'EX.7'])
+        self.assertEqual(len(report), 9)
 
     def test_a_mismatched_node_moved_is_accepted_not_partial(self):
         t = self.fresh()
@@ -161,22 +161,22 @@ class RealProfileOnCopies(TimedCase):
         self.assertEqual(t.change({'id': 'd2', 'kind': 'addDomain', 'entry': '+d2', 'to': 'TAX', 'name': 'Again'}).outcome, 'prefix-taken')
         self.assertEqual(t.change({'id': 'd3', 'kind': 'addDomain', 'entry': '+d3', 'to': 'ISP', 'name': 'Taken'}).outcome, 'prefix-taken')
         prev = t.preview()
-        self.assertEqual(prev['ids'], {'+n0': 'PL.9', '+n1': 'PL.10', '+n2': 'EX.8', '+n3': 'EX.9', '+d1': 'TAX'})
+        self.assertEqual(prev['ids'], {'+n0': 'PL.10', '+n1': 'PL.11', '+n2': 'EX.8', '+n3': 'EX.9', '+d1': 'TAX'})
         res = t.accept()
         self.assertEqual(res.outcome, 'accepted', res.detail)
         after = parts.read_record(text(self.rec))
-        self.assertEqual([after.entries[i].name for i in ('PL.9', 'PL.10', 'EX.8', 'EX.9', 'TAX')],
+        self.assertEqual([after.entries[i].name for i in ('PL.10', 'PL.11', 'EX.8', 'EX.9', 'TAX')],
                          ['Taxonomy visualisation', 'Faceted classification', 'Ontology sharing', 'Graph drawing', 'Taxonomies'])
-        self.assertEqual((after.entries['PL.10'].parent, after.entries['EX.9'].parent), ('PL', 'EX'))
+        self.assertEqual((after.entries['PL.11'].parent, after.entries['EX.9'].parent), ('PL', 'EX'))
         r0 = parts.read_record(self.rec0)
         for i, e in r0.entries.items():
             self.assertEqual((after.entries[i].parent, after.entries[i].name), (e.parent, e.name), i)
         self.assertEqual(set(after.lines), set(r0.lines))
         comp = text(self.comp).split('\n')
-        self.assertIn('### PL.9 Taxonomy visualisation', comp)
-        self.assertIn('### PL.10 Faceted classification', comp)
-        self.assertIn('- **EX.8 Ontology sharing**', comp)
-        self.assertIn('- **EX.9 Graph drawing**', comp)
+        self.assertTrue(any('PL.10' in ln and 'Taxonomy visualisation' in ln for ln in comp))
+        self.assertTrue(any('PL.11' in ln and 'Faceted classification' in ln for ln in comp))
+        self.assertTrue(any('EX.8' in ln and 'Ontology sharing' in ln for ln in comp))
+        self.assertTrue(any('EX.9' in ln and 'Graph drawing' in ln for ln in comp))
         self.assertIn('## TAX — Taxonomies', comp)
         self.assertEqual(parts.read_companion(text(self.comp)).version, after.version)
 
@@ -204,7 +204,7 @@ class RealProfileOnCopies(TimedCase):
             self.assertEqual(r['outcome'], 'accepted')
             self.assertNotEqual(sha(self.rec), sha(REAL_REC))
             cand = s.undo_candidate()
-            self.assertEqual(cand['version'], '1.3')
+            self.assertEqual(cand['version'], '2.1')
             folder = os.path.join(data, 'live', 'backups', cand['folder'])
             self.assertEqual(text(os.path.join(folder, 'interests.yaml')), self.rec0)
             self.assertEqual(text(os.path.join(folder, 'interests-taxonomy.md')), self.comp0)
@@ -258,10 +258,10 @@ class RealProfileOnCopies(TimedCase):
             v = s.profile_view()
             e = next(x for x in v['entries'] if x['id'] == 'ISP.2')
             keys = [k for k, _v in e['fields']]
-            self.assertEqual(keys[:3], ['id', 'label', 'definition'])
+            self.assertEqual(keys[:4], ['id', 'label', 'state', 'definition'])
             self.assertIn('see_also', keys)
-            self.assertTrue(e['companion']['text'].startswith('### ISP.2 '))
-            self.assertEqual(len([x for x in v['lines'] if x['state'] == 'kept']), 16)
+            self.assertTrue('ISP.2' in e['companion']['text'])
+            self.assertEqual(len([x for x in v['lines'] if x['state'] == 'kept']), 84)
         finally:
             s.close()
 

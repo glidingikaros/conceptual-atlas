@@ -2,5 +2,7 @@ __pycache__/
 *.pyc
 .DS_Store
 build/
+dist/private/
 .hypothesis/
+.t3/
 corpora/cognitive-feasibility/visualiser/taxonomy.json
