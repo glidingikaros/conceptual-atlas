@@ -38,8 +38,8 @@ REGISTRY = {
         lambda: compile_theory_pack(ROOT / 'corpora/freud'),
         True,
         'public',
-        'Explore how Freudian psychoanalysis evolved from 1897 to 1930: which postulates anchored each subtheory, which clinical anomalies fractured them, and what revisions absorbed the shock.',
-        'How did Freudian psychoanalysis absorb clinical anomalies from 1897 to 1930? Scrub eras, inspect structural dependencies, and trace each claim across strata, looms, and passages.',
+        'Explore how Freudian psychoanalysis evolved from 1895 to 1930: which postulates anchored each subtheory, which clinical anomalies fractured them, and what revisions absorbed the shock.',
+        'How did Freudian psychoanalysis absorb clinical anomalies from 1895 to 1930? Scrub eras, inspect structural dependencies, and trace each claim across strata, looms, and passages.',
     ),
     'cognitive-feasibility': (
         lambda: compile_cognitive(rebuild_extract=True, include_private=False),

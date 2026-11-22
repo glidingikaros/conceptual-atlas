@@ -1,10 +1,10 @@
 id: freud
-title: Freudian Psychoanalysis — Full Architecture
-subtitle: Metapsychology, Dream Theory, Drives & Development, Defenses & Psychopathology, and Analytic Technique & Culture (1895–1930)
-version: "1.0"
+title: Freudian Psychoanalysis — Conceptual Atlas
+subtitle: "Standard Edition structural-historical reading (1895–1930): postulates, apparatus models, clinical anomalies, and revisions across four subtheories."
+version: "1.1"
 updated: "2026-11-22"
 kind: theory
-editable: true
+editable: false
 
 chapters:
   - 01-metapsychology.md
@@ -14,48 +14,52 @@ chapters:
   - 05-technique-culture.md
 
 eras:
+  - id: era-1895
+    year: 1895
+    label: "1895–96 · Catharsis & Seduction Hypothesis"
+    summary: "Breuer and Freud publish Studies on Hysteria; Freud proposes literal prepubertal sexual trauma (Seduction Etiology) and the early toxic-libido theory of anxiety."
   - id: era-1897
     year: 1897
     label: "1897 · Abandonment of Seduction"
-    summary: "Freud abandons literal seduction etiology (Fliess Letter 69) and grounds neurosis in infantile phantasy."
+    summary: "In Letter 69 to Fliess (21 Sept 1897), Freud privately abandons universal literal seduction etiology (publicly retracted 1905–06) and pivots to infantile phantasy."
   - id: era-1900
     year: 1900
     label: "1900 · Dreams & First Topography"
-    summary: "First Topography (Ucs/Pcs/Cs), Dream-Work, and Wish-Fulfillment lock in under the Pleasure Principle."
+    summary: "The Interpretation of Dreams articulates the First Topography (Ucs/Pcs/Cs), Dream-Work, and Wish-Fulfillment as the royal road to the unconscious."
   - id: era-1905
     year: 1905
     label: "1905 · Infantile Sexuality & First Drive Dualism"
-    summary: "Three Essays codifies psychosexual stages, Oedipal dynamics, and Libido vs. Self-Preservative drives."
+    summary: "Three Essays introduces infantile sexuality and sexual vs. self-preservative drives; the Dora case exposes missed transference."
   - id: era-1915
     year: 1915
-    label: "1914–17 · Narcissism, Metapsychology & Melancholia"
-    summary: "Narcissism strains the first drive dualism; Mourning and Melancholia discovers the critical ego-agency; technique codifies Transference & Working-Through."
+    label: "1914–17 · Narcissism, Technique & Melancholia"
+    summary: "Narcissism strains the first drive dualism; clinical papers codify repeating vs. working-through; Mourning and Melancholia identifies a critical agency splitting the ego."
   - id: era-1920
     year: 1920
     label: "1920 · Beyond the Pleasure Principle"
-    summary: "War neuroses and Fort-Da fracture pure wish-fulfillment, introducing Repetition Compulsion and Eros vs. Thanatos."
+    summary: "Traumatic war dreams fracture universal wish-fulfillment, elevating Repetition Compulsion and replacing the first drive dualism with Eros vs. the Death Drive (Todestrieb)."
   - id: era-1923
     year: 1923
-    label: "1923 · Second Topography (Id / Ego / Superego)"
-    summary: "Unconscious ego defenses, resistance, and moral guilt force the structural model superseding simple Ucs/Cs alignment."
+    label: "1923–26 · Second Topography & Signal Anxiety"
+    summary: "Unconscious ego resistance and guilt motivate the structural model (Id/Ego/Superego) alongside the first topography; 1926 reverses repression-anxiety causality via Signal Anxiety."
   - id: era-1930
     year: 1930
     label: "1930 · Civilization & Its Discontents"
-    summary: "Thanatos and the Superego scale up to culture: civilization internalizes aggression as chronic structural guilt."
+    summary: "The Death Drive and Superego scale up to cultural theory: civilization contains outward aggression by redirecting it inward as chronic structural guilt."
 
 strata:
   - id: s0-core
     order: 0
-    title: "Stratum 0 · Metapsychological Hard Core"
+    title: "Stratum 0 · Guiding Postulates & Clinical Cornerstones"
   - id: s1-apparatus
     order: 1
     title: "Stratum 1 · Apparatus & Drive Models"
   - id: s2-subtheories
     order: 2
-    title: "Stratum 2 · Core Subtheories & Mechanisms"
+    title: "Stratum 2 · Major Subtheories"
   - id: s3-clinical
     order: 3
-    title: "Stratum 3 · Clinical Phenomena, Warrants & Anomalies"
+    title: "Stratum 3 · Key Cases, Clinical Data & Anomalies"
 
 loom_columns:
   - id: c0-phenomena
@@ -63,24 +67,24 @@ loom_columns:
     title: "1 · Phenomena & Anomalies"
   - id: c1-premises
     order: 1
-    title: "2 · Premises & Mechanisms"
+    title: "2 · Postulates & Mechanisms"
   - id: c2-theses
     order: 2
-    title: "3 · Subtheory Theses"
+    title: "3 · Subtheory Theses & Revisions"
   - id: c3-warrants
     order: 3
-    title: "4 · Cases, Rebuttals & Revisions"
+    title: "4 · Clinical Cases & Defenses"
 
 classifications:
   - id: vp-dynamic
-    title: "Dynamic Viewpoint"
+    title: "Dynamic Viewpoint (Freud 1915)"
     question: "Which psychic forces conflict, repress, defend, or form compromises?"
   - id: vp-topographical
-    title: "Topographical / Structural Viewpoint"
+    title: "Topographical / Structural Viewpoint (Freud 1915 / 1923)"
     question: "Which psychic systems (Ucs/Pcs/Cs) or agencies (Id/Ego/Superego) mediate the process?"
   - id: vp-economic
-    title: "Economic Viewpoint"
-    question: "How is psychic energy (cathexis / libido / unbound excitation) distributed, bound, or discharged?"
+    title: "Economic Viewpoint (Freud 1915)"
+    question: "How is psychic energy (cathexis, libido, or unbound excitation) bound, shifted, or discharged?"
   - id: vp-genetic
-    title: "Genetic / Developmental Viewpoint"
-    question: "What infantile psychosexual history or historical-cultural trajectory produces the structure?"
+    title: "Genetic / Developmental Viewpoint (Rapaport & Gill 1959)"
+    question: "What infantile developmental or historical trajectory shapes the structure? (Added to Freud's 1915 triad by Rapaport & Gill.)"

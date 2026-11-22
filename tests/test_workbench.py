@@ -51,7 +51,7 @@ class TestWorkbenchServerAndInterestsV2(unittest.TestCase):
         wb = data['workbench']
         self.assertEqual(wb['adapter'], 'theory_editor_git')
         self.assertEqual(wb['errors'], [])
-        self.assertGreater(len(wb['lints']), 0)
+        self.assertEqual(wb['lints'], [])
 
     def test_interests_v2_sandbox_roundtrip(self):
         st, body = self._get('/api/corpus/interest-profile')

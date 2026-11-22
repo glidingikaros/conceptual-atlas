@@ -17,17 +17,73 @@ class TestUnifiedIR(unittest.TestCase):
         doc = compile_theory_pack(ROOT / 'corpora/freud')
         errs = validate_ir(doc, strict_coverage=True, check_jsonschema=True)
         self.assertEqual(errs, [])
-        self.assertEqual(len(doc['eras']), 7)
+        self.assertEqual(len(doc['eras']), 8)
         self.assertEqual(len(doc['strata']), 4)
         self.assertEqual(len(doc['classifications']), 4)
         self.assertEqual(len(doc['coverage']['files']), 5)
-        self.assertGreaterEqual(len(doc['entities']), 45)
-        self.assertGreaterEqual(len(doc['relations']), 60)
+        self.assertGreaterEqual(len(doc['entities']), 55)
+        self.assertGreaterEqual(len(doc['relations']), 150)
         lints = lint_theory_pack(doc)
-        codes = {l['code'] for l in lints}
-        # Linter surfaces real structural advisories on the demo pack
-        self.assertIn('unbacked_prose_ref', codes)
-        self.assertIn('missing_page_locator', codes)
+        self.assertEqual(lints, [], f"Expected zero lints on verified Freud pack, got: {lints}")
+
+    def test_linter_catches_structural_advisories(self):
+        md = """---
+id: lint-demo
+title: Lint Demo
+kind: theory
+---
+
+## Claim A {#a}
+
+```entity
+id: a
+kind: thesis
+title: Claim A
+epistemic_role: revision
+era: { introduced: 1900 }
+citation: "Some Work (1900)"
+relations:
+  - { rel: presupposes, to: b, era: 1895 }
+```
+
+Mentions [[b]] and [[c]].
+
+## Claim B {#b}
+
+```entity
+id: b
+kind: anomaly
+title: Claim B
+epistemic_role: anomaly
+era: { introduced: 1910 }
+relations:
+  - { rel: presupposes, to: a, era: 1910 }
+```
+
+Cycle back to [[a]].
+
+## Claim C {#c}
+
+```entity
+id: c
+kind: thesis
+title: Claim C
+citation: "Other Work (1905), p. 12"
+```
+
+Standalone node.
+"""
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / 'lint.md'
+            p.write_text(md, encoding='utf-8')
+            doc = compile_theory_pack(p)
+            codes = {l['code'] for l in lint_theory_pack(doc)}
+            self.assertIn('anachronistic_edge', codes)
+            self.assertIn('role_edge_mismatch', codes)
+            self.assertIn('unbacked_prose_ref', codes)
+            self.assertIn('missing_citation', codes)
+            self.assertIn('missing_page_locator', codes)
+            self.assertIn('load_bearing_cycle', codes)
 
     def test_mdlite_blockquotes_links_and_footnotes(self):
         md = (
