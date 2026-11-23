@@ -455,6 +455,12 @@ window.__CA_BOOT__ = function boot() {
     const idx = modes.findIndex((m) => m.id === 'bifocal_studio');
     if (idx > 0) modes.unshift(...modes.splice(idx, 1));
   }
+  if ((D.corpus.plugins || []).includes('epistemic_verifier')) {
+    for (const pid of ['ev_stage_a', 'ev_real_pairs']) {
+      const idx = modes.findIndex((m) => m.id === pid);
+      if (idx > 0) modes.unshift(...modes.splice(idx, 1));
+    }
+  }
 
   CA.modes = modes;
   const nav = $('#modes');

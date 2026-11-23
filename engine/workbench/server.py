@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ..adapters.cognitive import compile_cognitive
+from ..adapters.epistemic_verifier import compile_epistemic_verifier
 from ..adapters.interests import compile_interests
 from ..adapters.products import compile_products
 from ..adapters.thinkers import compile_thinkers
@@ -103,6 +104,7 @@ class WorkbenchApp:
             {'id': 'cognitive-feasibility', 'title': 'Cognitive Taxonomy (Public Build)', 'kind': 'hybrid', 'editable': False, 'visibility': 'public'},
             {'id': 'thinkers', 'title': 'Taxonomy of Thinkers (8 sections)', 'kind': 'taxonomy', 'editable': False, 'visibility': 'private'},
             {'id': 'knowledge-products', 'title': 'Knowledge-Products Domains', 'kind': 'taxonomy', 'editable': False, 'visibility': 'private'},
+            {'id': 'epistemic-verifier', 'title': 'Epistemic Viewer · Stage A Audit (Read-Only)', 'kind': 'hybrid', 'editable': False, 'visibility': 'private'},
         ]
 
     def get_corpus(self, slug: str) -> dict:
@@ -139,6 +141,10 @@ class WorkbenchApp:
                 if slug not in self._ro_cache:
                     self._ro_cache[slug] = compile_products()
                 doc, wb = self._ro_cache[slug], {'editable': False, 'adapter': 'read_only', 'visibility': 'private'}
+            elif slug == 'epistemic-verifier':
+                # Compile fresh from disk so newly completed Stage A judgments (e/f/g) appear on reload
+                doc = compile_epistemic_verifier()
+                wb = {'editable': False, 'adapter': 'epistemic_verifier_ro', 'visibility': 'private'}
             else:
                 raise KeyError(slug)
             return {'doc': doc, 'workbench': wb, 'corpora': self.list_corpora()}

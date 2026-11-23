@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from engine.adapters.cognitive import compile_cognitive
+from engine.adapters.epistemic_verifier import compile_epistemic_verifier
 from engine.adapters.interests import compile_interests
 from engine.adapters.thinkers import compile_thinkers
 from engine.ir import ROOT, lint_theory_pack, validate_ir
@@ -165,6 +166,28 @@ This references [[nonexistent-node]].
             self.assertIn('Freudian Psychoanalysis', text)
             self.assertTrue((bundle / 'input.lock.json').exists())
             self.assertGreater(len(doc['entities']), 45)
+
+    def test_epistemic_verifier_stage_a_read_only_adapter(self):
+        doc = compile_epistemic_verifier()
+        errs = validate_ir(doc, strict_coverage=False, check_jsonschema=True)
+        self.assertEqual(errs, [])
+        self.assertIn('epistemic_verifier', doc['corpus']['plugins'])
+        self.assertIn('argumentative_loom', doc['capabilities']['activated_views'])
+        ov = next(o for o in doc['overlays'] if o['id'] == 'epistemic-verification-stage-a')['payload']
+        self.assertEqual(len(ov['real_pairs']), 8)
+        self.assertEqual(len(ov['synthetic_items']), 100)
+        self.assertAlmostEqual(ov['agreement']['kappa'], 0.922, places=2)
+        self.assertIn('b', ov['available_arms'])
+        # Verify common-function §1 pair carries all 22 draft-reading moves and deterministic propagation
+        cf = next(p for p in ov['real_pairs'] if p['id'] == 'R-rev_ace8df90')
+        self.assertEqual(len(cf['moves']), 22)
+        self.assertGreater(cf['counts']['changed'], 0)
+        self.assertEqual(cf['provenance'], 'recoverable')
+        # Verify private publish into temp dir works without touching dist/public/
+        with tempfile.TemporaryDirectory() as td:
+            out_html, _, _ = publish_one('epistemic-verifier', out_dir=Path(td) / 'dist', build_dir=Path(td) / 'build')
+            self.assertTrue(out_html.exists())
+            self.assertIn('epistemic-verification-stage-a', out_html.read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

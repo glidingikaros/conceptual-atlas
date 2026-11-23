@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from .adapters.cognitive import compile_cognitive
+from .adapters.epistemic_verifier import compile_epistemic_verifier
 from .adapters.interests import compile_interests
 from .adapters.products import compile_products
 from .adapters.thinkers import compile_thinkers
@@ -75,6 +76,13 @@ REGISTRY = {
         'private',
         'Private atlas of the Knowledge-Products Domains inventory (24 domain families, 120 domains, and 18 product concepts across 6 collections).',
         'An inventory of 24 domain families (120 starting domains) paired alongside 18 product concepts grouped into 6 collections, with every unplaced source note preserved.',
+    ),
+    'epistemic-verifier': (
+        compile_epistemic_verifier,
+        False,
+        'private',
+        'Private read-only Epistemic Viewer & Stage A Conceptual Verifier Audit over Draftline argument commitments, real StealthGPT drift pairs, and 100 benchmark items.',
+        'Inspect frozen Draftline v2 claim commitments against StealthGPT candidate rewrites, trace deterministic propagation to core claims, and audit Stage A arm silent misses and kill rules.',
     ),
 }
 
