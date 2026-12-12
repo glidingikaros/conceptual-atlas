@@ -50,6 +50,12 @@ Unified IR v1, `mdlite`, Theory Pack linter, Promise P4 privacy gate, products/v
 python3 -B -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
+Playwright Chrome E2E verification (hubs, Dominator Map, modal drawer, theme persistence, 390 px zero-overflow, isolated Sandbox Workbench 6-op UI; skips cleanly when Playwright is absent):
+
+```bash
+/opt/homebrew/bin/python3.11 -B -m unittest discover -s tests -p test_frontend_e2e.py -v
+```
+
 Legacy `vendor/tv/` core (`core.py` formally verified), Hypothesis property, bug-fix, and live real-copy tests (139 tests; verifies SHA-256 of live `~/kb/` files is unchanged):
 
 ```bash
