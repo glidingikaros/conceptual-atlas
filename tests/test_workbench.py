@@ -2,6 +2,7 @@
 import http.client
 import json
 import shutil
+import sys
 import tempfile
 import threading
 import unittest
@@ -9,7 +10,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from engine.ir import ROOT
 from engine.workbench.server import WorkbenchApp, make_server
+
+sys.path.insert(0, str(ROOT / 'vendor'))
+from tv import session as tv_session  # noqa: E402
+
+HAS_LIVE_INTERESTS = Path(tv_session.LIVE_RECORD).exists() and Path(tv_session.LIVE_COMPANION).exists()
 
 
 class TestWorkbenchServerAndInterestsV2(unittest.TestCase):
@@ -55,6 +62,7 @@ class TestWorkbenchServerAndInterestsV2(unittest.TestCase):
         self.assertEqual(wb['errors'], [])
         self.assertEqual(wb['lints'], [])
 
+    @unittest.skipUnless(HAS_LIVE_INTERESTS, 'private ~/kb/profile/interests.yaml not present')
     def test_interests_v2_sandbox_roundtrip(self):
         st, body = self._get('/api/corpus/interest-profile')
         self.assertEqual(st, 200)
@@ -83,6 +91,7 @@ class TestWorkbenchServerAndInterestsV2(unittest.TestCase):
         _, undo = self._post('/api/corpus/interest-profile/undo-accept', {'folder': after['workbench']['undo']['folder']})
         self.assertEqual(undo['outcome'], 'undo-done', undo)
 
+    @unittest.skipUnless(HAS_LIVE_INTERESTS, 'private ~/kb/profile/interests.yaml not present')
     def test_interests_all_six_ops_and_reload(self):
         # Stage all 6 tv operations in sandbox: rename, move, addNode, addDomain, draw, unlink
         for payload in (

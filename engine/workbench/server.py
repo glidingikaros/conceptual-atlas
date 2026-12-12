@@ -20,7 +20,7 @@ from ..adapters.interests import compile_interests
 from ..adapters.products import compile_products
 from ..adapters.thinkers import compile_thinkers
 from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities, lint_theory_pack, validate_ir
-from ..publish import KIT, REGISTRY, WEB, publish_one, substitute_template
+from ..publish import KIT, REGISTRY, WEB, load_defaults_css, publish_one, substitute_template
 from ..theory_pack import compile_theory_pack
 
 sys.path.insert(0, str(ROOT / 'vendor'))
@@ -229,7 +229,7 @@ class WorkbenchApp:
     def render_page(self, slug: str) -> str:
         payload = self.get_corpus(slug)
         doc = payload['doc']
-        defaults_css = (KIT / 'defaults.css').read_text(encoding='utf-8')
+        defaults_css = load_defaults_css()
         atlas_css = (WEB / 'atlas.css').read_text(encoding='utf-8')
         body = (WEB / 'body.html').read_text(encoding='utf-8')
         data_json = json.dumps(doc, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/').replace('<!--', '<\\!--')

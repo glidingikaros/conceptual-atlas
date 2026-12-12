@@ -1,0 +1,39 @@
+name: CI — IR v1, Promise P4 Privacy & Formal Tests
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install schema, YAML & Hypothesis test deps
+        run: python -m pip install --upgrade pip pyyaml jsonschema hypothesis
+
+      - name: Run unified IR, privacy, standalone publish & Workbench security tests
+        run: python3 -B -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Run formal vendor/tv state-machine, Hypothesis property & crash-recovery tests (127 tests)
+        env:
+          PYTHONPATH: vendor:tests/tv_legacy
+        run: python3 -B -m unittest test_fixes test_properties test_rev4_suite
+
+      - name: Verify zero personal artifacts or local paths in tracked repository
+        run: |
+          test ! -f corpora/cognitive-feasibility/visualiser/src/personal_leverage.json
+          ! git grep -n '/Users/' -- dist/public/ corpora/cognitive-feasibility/encyclopedia_manual_v2.md

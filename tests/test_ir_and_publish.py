@@ -1,10 +1,12 @@
 """End-to-end tests for Conceptual Atlas IR v1, mdlite, linter, privacy boundary, and plain-web/v1 publishing."""
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from engine.adapters.cognitive import compile_cognitive
-from engine.adapters.epistemic_verifier import _compute_propagation, compile_epistemic_verifier
+from engine.adapters.epistemic_verifier import DEFAULT_EXP_DIR, _compute_propagation, compile_epistemic_verifier
 from engine.adapters.interests import compile_interests
 from engine.adapters.products import compile_products
 from engine.adapters.thinkers import compile_thinkers
@@ -12,6 +14,15 @@ from engine.ir import ROOT, audit_public_privacy, lint_theory_pack, pluralize_ki
 from engine.mdlite import render_markdown
 from engine.publish import prune_builds, publish_one
 from engine.theory_pack import compile_theory_pack
+
+sys.path.insert(0, str(ROOT / 'vendor'))
+from tv import products as tv_products, session as tv_session, thinkers as tv_thinkers  # noqa: E402
+
+HAS_INTERESTS = Path(tv_session.LIVE_RECORD).exists() and Path(tv_session.LIVE_COMPANION).exists()
+HAS_THINKERS = Path(tv_thinkers.DEFAULT).exists()
+HAS_PRODUCTS = Path(tv_products.EXTRACTION).exists() and Path(tv_products.RECORDS).exists()
+HAS_EPISTEMIC = DEFAULT_EXP_DIR.exists()
+HAS_PERSONAL_LEVERAGE = (ROOT / 'corpora/cognitive-feasibility/visualiser/src/personal_leverage.json').exists()
 
 
 class TestUnifiedIR(unittest.TestCase):
@@ -160,6 +171,7 @@ This references [[nonexistent-node]].
             self.assertTrue(any('Dangling inline [[nonexistent-node]]' in e for e in errs), errs)
             self.assertTrue(any('P3 coverage gap' in e for e in errs), errs)
 
+    @unittest.skipUnless(HAS_INTERESTS, 'private ~/kb/profile/interests.yaml not present')
     def test_interests_adapter_live_read(self):
         doc = compile_interests()
         errs = validate_ir(doc, strict_coverage=False, check_jsonschema=True)
@@ -168,6 +180,7 @@ This references [[nonexistent-node]].
         self.assertIn('local_workbench', doc['capabilities']['delivery_modes'])
         self.assertGreater(len(doc['entities']), 50)
 
+    @unittest.skipUnless(HAS_THINKERS, 'private ~/kb/ thinkers capture not present')
     def test_thinkers_adapter_live_read(self):
         doc = compile_thinkers()
         errs = validate_ir(doc, strict_coverage=False, check_jsonschema=True)
@@ -179,19 +192,28 @@ This references [[nonexistent-node]].
         # Verify extract.py compiles declaratively from chart_constants.json with zero legacy HTMLs
         self.assertEqual(list((ROOT / 'corpora/cognitive-feasibility').glob('*.html')), [])
         pub_doc = compile_cognitive(rebuild_extract=True, include_private=False)
-        priv_doc = compile_cognitive(rebuild_extract=False, include_private=True)
         self.assertEqual(validate_ir(pub_doc, strict_coverage=True, check_jsonschema=True), [])
-        self.assertEqual(validate_ir(priv_doc, strict_coverage=True, check_jsonschema=True), [])
         self.assertEqual(pub_doc['corpus']['id'], 'cognitive-feasibility')
-        self.assertEqual(priv_doc['corpus']['id'], 'cognitive-feasibility-private')
         self.assertFalse(any(o['id'] == 'personal-leverage-v2' for o in pub_doc['overlays']))
-        self.assertTrue(any(o['id'] == 'personal-leverage-v2' for o in priv_doc['overlays']))
         self.assertFalse(any('personal_leverage' in f.get('src', '') for e in pub_doc['entities'] for f in e.get('facets', [])))
         self.assertFalse(any(e['id'] == 'prof-6' or (e.get('data') or {}).get('is_personal') for e in pub_doc['entities']))
         self.assertFalse(any(r['from'] == 'prof-6' or r['to'] == 'prof-6' for r in pub_doc['relations']))
         self.assertEqual(audit_public_privacy(pub_doc), [])
-        # Privacy auditor catches private doc leaks
-        self.assertTrue(len(audit_public_privacy(priv_doc)) >= 2)
+        if HAS_PERSONAL_LEVERAGE:
+            priv_doc = compile_cognitive(rebuild_extract=False, include_private=True)
+            self.assertEqual(validate_ir(priv_doc, strict_coverage=True, check_jsonschema=True), [])
+            self.assertEqual(priv_doc['corpus']['id'], 'cognitive-feasibility-private')
+            self.assertTrue(any(o['id'] == 'personal-leverage-v2' for o in priv_doc['overlays']))
+            # Privacy auditor catches private doc leaks
+            self.assertTrue(len(audit_public_privacy(priv_doc)) >= 2)
+        else:
+            # Synthetically verify audit_public_privacy flags personal entities/overlays even on CI
+            leaky = {
+                'entities': [{'id': 'prof-6', 'data': {'is_personal': True}, 'facets': []}],
+                'overlays': [{'id': 'personal-leverage-v2'}],
+                'corpus': {'sources': []},
+            }
+            self.assertTrue(len(audit_public_privacy(leaky)) >= 2)
         with tempfile.TemporaryDirectory() as td:
             out_html, _, _ = publish_one('cognitive-feasibility', out_dir=Path(td) / 'dist', build_dir=Path(td) / 'build')
             html_txt = out_html.read_text(encoding='utf-8')
@@ -200,17 +222,48 @@ This references [[nonexistent-node]].
             self.assertNotIn('"id":"prof-6"', html_txt)
 
     def test_products_adapter_and_pluralization(self):
-        doc = compile_products()
-        self.assertEqual(validate_ir(doc, strict_coverage=False, check_jsonschema=True), [])
-        self.assertIn('domain_map', doc['capabilities']['activated_views'])
-        self.assertNotIn('dominator_map', doc['capabilities']['activated_views'])
-        plurals = {v['plural'] for v in doc['kinds'].values()}
-        self.assertIn('Domain families', plurals)
-        self.assertIn('Parts of the answer', plurals)
-        self.assertEqual(len(doc['coverage']['files']), len(doc['corpus']['sources']))
         self.assertEqual(pluralize_kind('Anomaly'), 'Anomalies')
         self.assertEqual(pluralize_kind('Thesis'), 'Theses')
         self.assertEqual(pluralize_kind('Phenomenon'), 'Phenomena')
+        if HAS_PRODUCTS:
+            doc = compile_products()
+            self.assertEqual(validate_ir(doc, strict_coverage=False, check_jsonschema=True), [])
+            self.assertIn('domain_map', doc['capabilities']['activated_views'])
+            self.assertNotIn('dominator_map', doc['capabilities']['activated_views'])
+            plurals = {v['plural'] for v in doc['kinds'].values()}
+            self.assertIn('Domain families', plurals)
+            self.assertIn('Parts of the answer', plurals)
+            self.assertEqual(len(doc['coverage']['files']), len(doc['corpus']['sources']))
+
+    def test_tracked_dist_public_privacy_audit_and_build_pruning(self):
+        # Verify committed dist/public/ bundles pass Promise P4 privacy audit
+        for slug in ('freud', 'cognitive-feasibility'):
+            ir_path = ROOT / 'dist/public' / f'{slug}.corpus.json'
+            html_path = ROOT / 'dist/public' / f'{slug}.html'
+            self.assertTrue(ir_path.exists() and html_path.exists(), slug)
+            doc = json.loads(ir_path.read_text(encoding='utf-8'))
+            html_txt = html_path.read_text(encoding='utf-8')
+            self.assertEqual(audit_public_privacy(doc, html_txt), [])
+            self.assertNotIn('/Users/', html_txt)
+            self.assertNotIn('.t3/scratch/', html_txt)
+            self.assertNotIn('"id":"prof-6"', html_txt)
+        # Rebuttal/counter moves must not propagate along positive support edges
+        prop = _compute_propagation([
+            {'id': 'm1', 'kind': 'claim', 'main': True, 'consensus': 'preserved', 'supports': None},
+            {'id': 'm2', 'kind': 'rebuttal', 'main': False, 'consensus': 'changed', 'supports': 'm1'},
+            {'id': 'm3', 'kind': 'reason', 'main': False, 'consensus': 'preserved', 'supports': 'm1'},
+        ])
+        self.assertEqual(prop['upstream_core_compromised'], [])
+        # Verify prune_builds keeps only the latest N bundles per corpus
+        with tempfile.TemporaryDirectory() as td:
+            bdir = Path(td) / 'prune-test'
+            for n in (1, 2, 3, 4):
+                (bdir / 'freud' / f'bundle-{n:03d}').mkdir(parents=True)
+            (bdir / 'verify').mkdir(parents=True)
+            removed = prune_builds(bdir, keep_latest=2, prune_stale_dirs=True)
+            self.assertEqual(removed, 3)
+            self.assertEqual(sorted(p.name for p in (bdir / 'freud').iterdir()), ['bundle-003', 'bundle-004'])
+            self.assertFalse((bdir / 'verify').exists())
 
     def test_publish_freud_into_temp_dir_never_mutates_dist(self):
         with tempfile.TemporaryDirectory() as td:
@@ -228,6 +281,7 @@ This references [[nonexistent-node]].
             self.assertTrue((bundle / 'input.lock.json').exists())
             self.assertGreater(len(doc['entities']), 45)
 
+    @unittest.skipUnless(HAS_EPISTEMIC, 'private stemma experiment dir not present')
     def test_epistemic_verifier_stage_a_read_only_adapter(self):
         doc = compile_epistemic_verifier()
         errs = validate_ir(doc, strict_coverage=False, check_jsonschema=True)
@@ -241,13 +295,6 @@ This references [[nonexistent-node]].
         for e in doc['entities']:
             for cid in e.get('classifications', []):
                 self.assertIn(cid, cls_ids)
-        # Rebuttal/counter moves must not propagate along positive support edges
-        prop = _compute_propagation([
-            {'id': 'm1', 'kind': 'claim', 'main': True, 'consensus': 'preserved', 'supports': None},
-            {'id': 'm2', 'kind': 'rebuttal', 'main': False, 'consensus': 'changed', 'supports': 'm1'},
-            {'id': 'm3', 'kind': 'reason', 'main': False, 'consensus': 'preserved', 'supports': 'm1'},
-        ])
-        self.assertEqual(prop['upstream_core_compromised'], [])
         ov = next(o for o in doc['overlays'] if o['id'] == 'epistemic-verification-stage-a')['payload']
         self.assertEqual(len(ov['real_pairs']), 8)
         self.assertEqual(len(ov['synthetic_items']), 100)
@@ -267,15 +314,6 @@ This references [[nonexistent-node]].
         with tempfile.TemporaryDirectory() as td:
             out_html, _, _ = publish_one('epistemic-verifier', out_dir=Path(td) / 'dist', build_dir=Path(td) / 'build')
             self.assertTrue(out_html.exists())
-            # Verify prune_builds keeps only the latest N bundles per corpus
-            bdir = Path(td) / 'prune-test'
-            for n in (1, 2, 3, 4):
-                (bdir / 'freud' / f'bundle-{n:03d}').mkdir(parents=True)
-            (bdir / 'verify').mkdir(parents=True)
-            removed = prune_builds(bdir, keep_latest=2, prune_stale_dirs=True)
-            self.assertEqual(removed, 3)
-            self.assertEqual(sorted(p.name for p in (bdir / 'freud').iterdir()), ['bundle-003', 'bundle-004'])
-            self.assertFalse((bdir / 'verify').exists())
             self.assertIn('epistemic-verification-stage-a', out_html.read_text(encoding='utf-8'))
 
 

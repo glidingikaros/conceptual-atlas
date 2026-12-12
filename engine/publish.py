@@ -11,6 +11,7 @@ Usage:
   python3 -B -m engine.publish freud
 """
 import argparse
+import hashlib
 import html as H
 import json
 import os
@@ -34,6 +35,30 @@ DIST = ROOT / 'dist'
 DIST_PUBLIC = DIST / 'public'
 DIST_PRIVATE = DIST / 'private'
 BUILD = ROOT / 'build'
+
+_FALLBACK_DEFAULTS_CSS = """/* Built-in fallback base stylesheet when external plain-web/v1 kit is absent. */
+:root {
+  color-scheme: light dark;
+  --web-paper: light-dark(#faf9f5, #14171d);
+  --web-surface: light-dark(#ffffff, #1b1f27);
+  --web-ink: light-dark(#181715, #f0eee8);
+  --web-muted: light-dark(#5b564d, #a5a095);
+  --web-line: light-dark(#dedad0, #2d323c);
+  --web-accent: light-dark(#1d4ed8, #8ab4ff);
+  --web-font-body: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --web-font-display: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif;
+  --web-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--web-paper); color: var(--web-ink); font-family: var(--web-font-body); }
+"""
+
+
+def load_defaults_css() -> str:
+    p = KIT / 'defaults.css'
+    if p.exists():
+        return p.read_text(encoding='utf-8')
+    return _FALLBACK_DEFAULTS_CSS
 
 _PLACEHOLDER_RE = re.compile(r'@@(TITLE|VERSION|OPENING|DATA|APP)@@')
 
@@ -178,10 +203,32 @@ def publish_one(
     (bundle / 'body.html').write_text(body, encoding='utf-8')
     shutil.copyfile(WEB / 'atlas.css', bundle / 'page.css')
 
-    subprocess.run([sys.executable, '-B', str(KIT / 'build.py'), 'freeze', str(bundle), str(bundle / 'input.lock.json')], check=True, timeout=60)
     built_html = slug_build / f'index-{n:03d}.html'
-    subprocess.run([sys.executable, '-B', str(KIT / 'build.py'), 'frontend', str(bundle), str(built_html)], check=True, timeout=60)
-    built_text = built_html.read_text(encoding='utf-8')
+    kit_builder = KIT / 'build.py'
+    if kit_builder.exists():
+        subprocess.run([sys.executable, '-B', str(kit_builder), 'freeze', str(bundle), str(bundle / 'input.lock.json')], check=True, timeout=60)
+        subprocess.run([sys.executable, '-B', str(kit_builder), 'frontend', str(bundle), str(built_html)], check=True, timeout=60)
+        built_text = built_html.read_text(encoding='utf-8')
+    else:
+        lock = {
+            'builder': 'conceptual-atlas-standalone-fallback',
+            'files': {
+                name: hashlib.sha256((bundle / name).read_bytes()).hexdigest()
+                for name in ('page.json', 'body.html', 'page.css')
+            },
+        }
+        (bundle / 'input.lock.json').write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8')
+        defaults_css = load_defaults_css()
+        page_css = (bundle / 'page.css').read_text(encoding='utf-8')
+        built_text = (
+            f'<!doctype html><html lang="en-GB" dir="ltr"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+            f'<link rel="icon" href="data:,">'
+            f'<title>{H.escape(doc["corpus"]["title"])}</title>'
+            f'<style>\n{defaults_css}\n{page_css}\n</style></head>'
+            f'<body><main data-plain-web lang="en-GB" dir="ltr">\n{body}\n</main></body></html>'
+        )
+        built_html.write_text(built_text, encoding='utf-8')
     if '<link rel="icon"' not in built_text and '<head>' in built_text:
         built_text = built_text.replace('<head>', '<head><link rel="icon" href="data:,">', 1)
     if is_public_target:
