@@ -258,7 +258,7 @@
           "type": "array",
           "items": {
             "enum": [
-              "stratified_atlas", "domain_map", "multi_dimension",
+              "stratified_atlas", "dominator_map", "domain_map", "multi_dimension",
               "argumentative_loom", "bifocal_studio", "outline", "archive"
             ]
           }

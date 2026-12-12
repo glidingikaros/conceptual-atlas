@@ -38,6 +38,7 @@ def compile_interests(record_path: Path = DEFAULT_RECORD, companion_path: Path =
     for eid, e in rec.entries.items():
         facets = []
         src = tv_parts.entry_source(rec_text, eid)
+        line_no = src[0] if src else (e.line + 1)
         fields = tv_parts.item_fields(src[1]) if src else []
         state_val = next((v for k, v in fields if k == 'state' and isinstance(v, str)), None)
         if state_val not in ('approved', 'unratified', 'hypothesis', 'promoted', 'retired', 'muted'):
@@ -47,8 +48,8 @@ def compile_interests(record_path: Path = DEFAULT_RECORD, companion_path: Path =
             if fh:
                 facets.append({
                     'src': record_path.name,
-                    'where': f'YAML fields (line {e.line})',
-                    'line_start': src[0] if src else e.line,
+                    'where': f'YAML fields (line {line_no})',
+                    'line_start': line_no,
                     'line_end': None,
                     'format': 'html',
                     'content': fh,
@@ -69,9 +70,9 @@ def compile_interests(record_path: Path = DEFAULT_RECORD, companion_path: Path =
         if not facets:
             facets.append({
                 'src': record_path.name,
-                'where': f'line {e.line}',
-                'line_start': e.line,
-                'line_end': e.line,
+                'where': f'line {line_no}',
+                'line_start': line_no,
+                'line_end': line_no,
                 'format': 'yaml',
                 'content': f'{eid}: {e.name}',
             })
@@ -83,7 +84,7 @@ def compile_interests(record_path: Path = DEFAULT_RECORD, companion_path: Path =
             'subtitle': next((str(v) for k, v in fields if k == 'definition'), None),
             'parent': e.parent,
             'epistemic_role': state_val,
-            'data': {'tier': e.tier, 'tiers_meta': tiers if e.kind == 'domain' else None},
+            'data': {'tier': e.tier},
             'facets': facets,
         })
         if e.parent:
@@ -111,9 +112,22 @@ def compile_interests(record_path: Path = DEFAULT_RECORD, companion_path: Path =
         })
     not_placed.extend(dropped_lines)
 
-    sources = [{'path': str(record_path), 'sha256': sha256_file(record_path), 'role': 'record', 'lines': len(rec_text.splitlines())}]
-    if companion_path.exists():
-        sources.append({'path': str(companion_path), 'sha256': sha256_file(companion_path), 'role': 'companion', 'lines': len(comp_text.splitlines())})
+    rec_lines = len(rec_text.splitlines())
+    sources = [{'path': str(record_path), 'sha256': sha256_file(record_path), 'role': 'record', 'lines': rec_lines}]
+    cov_files = [{'src': record_path.name, 'content_lines': rec_lines, 'placed_lines': rec_lines}]
+    if companion_path.exists() and comp_text is not None:
+        comp_lines = len(comp_text.splitlines())
+        sources.append({'path': str(companion_path), 'sha256': sha256_file(companion_path), 'role': 'companion', 'lines': comp_lines})
+        cov_files.append({'src': companion_path.name, 'content_lines': comp_lines, 'placed_lines': comp_lines})
+
+    overlays = []
+    if tiers:
+        overlays.append({
+            'id': 'tiers-meta',
+            'title': 'Attention tiers metadata',
+            'source': record_path.name,
+            'payload': tiers,
+        })
 
     doc = {
         'ir_version': '1.0',
@@ -138,9 +152,9 @@ def compile_interests(record_path: Path = DEFAULT_RECORD, companion_path: Path =
         'eras': [], 'strata': [], 'loom_columns': [], 'classifications': [],
         'entities': entities,
         'relations': relations,
-        'overlays': [],
+        'overlays': overlays,
         'coverage': {
-            'files': [{'src': record_path.name, 'content_lines': len(rec.entries), 'placed_lines': len(rec.entries)}],
+            'files': cov_files,
             'not_placed': not_placed,
         },
         'capabilities': {},

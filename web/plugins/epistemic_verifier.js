@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const CA = window.CA;
-const { D, $, el, ico, ent } = CA;
+const { D, el, ico, ent } = CA;
 
 const OV = (D.overlays || []).find((o) => o.id === 'epistemic-verification-stage-a')?.payload;
 if (!OV) return;
@@ -30,7 +30,6 @@ const HIGH_RISK_DIMS = new Set(['citation', 'polarity', 'speaker', 'addition', '
 function wordDiff(a, b) {
   const ta = (a || '').split(/(\s+)/);
   const tb = (b || '').split(/(\s+)/);
-  // Guard huge sections from quadratic blowup: split by paragraph when long
   if (ta.length * tb.length > 180000) {
     return {
       left: [el('p', { class: 'ev-prose-p', text: a || '' })],
@@ -93,7 +92,7 @@ function highlightSpan(text, needle) {
   frag.append(
     document.createTextNode(text.slice(0, idx)),
     el('mark', { class: 'ev-mark', text: text.slice(idx, idx + needle.length) }),
-    document.createTextNode(text.slice(idx + needle.length))
+    document.createTextNode(text.slice(idx + needle.length)),
   );
   return frag;
 }
@@ -162,10 +161,6 @@ CA.plugins.push(() => {
     const pair = pairs.find((p) => p.id === activePairId) || pairs[0];
     activePairId = pair.id;
     const moves = pair.moves || [];
-    if (!activeMoveId || !moves.some((m) => m.id === activeMoveId)) {
-      const firstChanged = moves.find((m) => m.consensus === 'changed' || m.consensus === 'lost' || m.disagreed);
-      activeMoveId = firstChanged ? firstChanged.id : (moves[0] ? moves[0].id : null);
-    }
 
     // 1. Pair Selector Bar
     const pairSelect = el('select', {
@@ -207,15 +202,15 @@ CA.plugins.push(() => {
           ? 'This candidate came from a chained retry over an earlier humanizer pass (not the draft). Drift is checked against the accepted draft baseline.'
           : (pair.inputMeta.why || 'Input predates draft version tracking; claim divergence from current draft is real, but attribution to StealthGPT vs. later author edit is unrecoverable.')));
     }
-    const propText = (prop.direct_core_compromised.length || prop.upstream_core_compromised.length)
-      ? `Core claims directly changed: ${prop.direct_core_compromised.join(', ') || 'none'}. Core claims compromised via upstream support: ${prop.upstream_core_compromised.join(', ') || 'none'}.`
+    const propText = ((prop.direct_core_compromised || []).length || (prop.upstream_core_compromised || []).length)
+      ? `Core claims directly changed: ${(prop.direct_core_compromised || []).join(', ') || 'none'}. Core claims compromised via upstream support: ${(prop.upstream_core_compromised || []).join(', ') || 'none'}.`
       : 'No recorded core/main claim compromised along positive support links.';
     noticeParts.push(el('div', { class: 'ev-prop-bar' },
       el('strong', { text: 'Deterministic propagation: ' }),
       el('span', { text: propText + ' ' }),
       el('span', { class: 'cap', text: 'Note: positive-support propagation cannot certify against unattached additions; inspect the residual addition check separately.' })));
 
-    // 4. Residual Addition Detail (if flagged or disagreed)
+    // 4. Residual Addition Detail
     let addBox = null;
     if (addChk.annotatorA || addChk.annotatorB) {
       addBox = el('details', { class: 'ev-fold', open: addChk.consensus !== 'preserved' },
@@ -229,7 +224,7 @@ CA.plugins.push(() => {
             el('p', { text: addChk.annotatorB.note || 'No note.' })) : null));
     }
 
-    // 5. Move Filter Pills + Main Split Workspace
+    // 5. Move Filter Pills (unified pill-btn styling!) + Main Split Workspace
     const filters = [
       ['all', `All moves (${moves.length})`],
       ['changed', `Changed (${c.changed})`],
@@ -241,7 +236,7 @@ CA.plugins.push(() => {
     const filterBar = el('div', { class: 'chips ev-filters', role: 'group', 'aria-label': 'Filter moves' },
       ...filters.map(([fid, flab]) => el('button', {
         type: 'button',
-        class: `pill ${moveFilter === fid ? 'is-on' : ''}`,
+        class: 'pill-btn',
         'aria-pressed': String(moveFilter === fid),
         onclick: () => { moveFilter = fid; renderRealAudit(); },
       }, flab)));
@@ -255,38 +250,59 @@ CA.plugins.push(() => {
       return true;
     });
 
-    const activeMove = moves.find((m) => m.id === activeMoveId) || filteredMoves[0] || moves[0];
+    if (!activeMoveId || !filteredMoves.some((m) => m.id === activeMoveId)) {
+      const firstChanged = filteredMoves.find((m) => m.consensus === 'changed' || m.consensus === 'lost' || m.disagreed);
+      activeMoveId = firstChanged ? firstChanged.id : (filteredMoves[0] ? filteredMoves[0].id : null);
+    }
+    const activeMove = filteredMoves.find((m) => m.id === activeMoveId) || null;
 
     // Left rail: Move list
-    const moveList = el('div', { class: 'ev-move-list' }, ...filteredMoves.map((m) => {
-      const isCore = m.main || (m.commitment && m.commitment.weight === 'core');
-      const upFrom = (prop.propagated_map || {})[m.id] || [];
-      return el('button', {
-        type: 'button',
-        class: `ev-move-btn ${activeMove && activeMove.id === m.id ? 'is-sel' : ''} is-${m.consensus === 'lost' ? 'changed' : m.consensus}`,
-        onclick: () => { activeMoveId = m.id; renderRealAudit(); },
-      },
-        el('div', { class: 'ev-move-top' },
-          el('span', { class: 'code', text: m.id.toUpperCase() }),
-          verdictBadge(m.consensus, m.disagreed),
-          isCore ? el('span', { class: 'tag core', text: 'core' }) : null,
-          upFrom.length ? el('span', { class: 'tag anom', text: `← ${upFrom.join(',')}` }) : null),
-        el('div', { class: 'ev-move-gist', text: m.gist }),
-        m.dims.length ? el('div', { class: 'chips' }, ...m.dims.map((dm) => el('span', {
-          class: `tag ${HIGH_RISK_DIMS.has(dm) ? 'anom' : ''}`, text: dm,
-        }))) : null);
-    }));
+    const moveList = el('div', { class: 'ev-move-list' },
+      ...(filteredMoves.length ? filteredMoves.map((m) => {
+        const isCore = m.main || (m.commitment && m.commitment.weight === 'core');
+        const upFrom = (prop.propagated_map || {})[m.id] || [];
+        return el('button', {
+          type: 'button',
+          class: `ev-move-btn ${activeMove && activeMove.id === m.id ? 'is-sel' : ''} is-${m.consensus === 'lost' ? 'changed' : m.consensus}`,
+          onclick: () => { activeMoveId = m.id; renderRealAudit(); },
+        },
+          el('div', { class: 'ev-move-top' },
+            el('span', { class: 'code', text: m.id.toUpperCase() }),
+            verdictBadge(m.consensus, m.disagreed),
+            isCore ? el('span', { class: 'tag core', text: 'core' }) : null,
+            upFrom.length ? el('span', { class: 'tag anom', text: `← ${upFrom.join(',')}` }) : null),
+          el('div', { class: 'ev-move-gist', text: m.gist }),
+          m.dims.length ? el('div', { class: 'chips' }, ...m.dims.map((dm) => el('span', {
+            class: `tag ${HIGH_RISK_DIMS.has(dm) ? 'anom' : ''}`, text: dm,
+          }))) : null);
+      }) : [el('div', { class: 'empty-state' },
+        el('p', { style: { margin: '0' }, text: 'No moves in this section match the selected filter.' }),
+        el('button', { type: 'button', class: 'chipb', onclick: () => { moveFilter = 'all'; renderRealAudit(); } }, 'Show all moves'))]));
 
     // Right inspector: Active Move Commitment + Dual Annotator Notes + Arms
     const moveDetail = el('div', { class: 'ev-move-detail' });
     if (activeMove) {
       const entTarget = ent(activeMove.entityId);
-      const armBadges = Object.entries(activeMove.arms || {}).map(([an, av]) =>
-        el('span', { class: `ev-arm-chip ${av.flag ? 'is-flag' : 'is-clear'}`, text: `${ARM_LABELS[an] || an}: ${av.unsure ? 'UNSURE' : (av.flag ? 'FLAG' : 'clear')}${av.score != null ? ` (${av.score})` : ''}` }));
+      const armBadges = Object.entries(activeMove.arms || {}).map(([an, av]) => {
+        const cls = av.unsure ? 'is-warn' : (av.flag ? 'is-flag' : 'is-clear');
+        const lbl = av.unsure ? 'UNSURE' : (av.flag ? 'FLAG' : 'clear');
+        return el('span', { class: `ev-arm-chip ${cls}`, text: `${ARM_LABELS[an] || an}: ${lbl}${av.score != null ? ` (${av.score})` : ''}` });
+      });
+
+      const jumpBtns = [];
+      if (entTarget && entTarget.loom_col && CA.focusInLoom) {
+        jumpBtns.push(el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInLoom(entTarget.id, { push: true }) }, 'Open in Loom ', ico('arrow-right')));
+      }
+      if (entTarget && CA.canFocusInDominator && CA.canFocusInDominator(entTarget.id)) {
+        jumpBtns.push(el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInDominator(entTarget.id, { push: true }) }, 'Dominator Map ', ico('arrow-right')));
+      }
+      if (entTarget) {
+        jumpBtns.push(el('button', { type: 'button', class: 'chipb', onclick: () => CA.openEntity(entTarget.id) }, 'Notes & sources'));
+      }
 
       moveDetail.append(
         el('div', { class: 'ev-detail-head' },
-          el('div', {},
+          el('div', { style: { flex: '1 1 14rem', minInlineSize: '0' } },
             el('div', { class: 'chips' },
               el('span', { class: 'code', text: activeMove.id.toUpperCase() }),
               verdictBadge(activeMove.consensus, activeMove.disagreed),
@@ -294,7 +310,7 @@ CA.plugins.push(() => {
               activeMove.main ? el('span', { class: 'tag core', text: 'main claim' }) : null,
               ...activeMove.dims.map((dm) => el('span', { class: `tag ${HIGH_RISK_DIMS.has(dm) ? 'anom' : ''}`, text: 'dim: ' + dm }))),
             el('h3', { text: activeMove.gist })),
-          entTarget ? el('button', { type: 'button', class: 'linkbtn', onclick: () => CA.openEntity(entTarget.id) }, 'Open in Graph ', ico('arrow-right')) : null),
+          jumpBtns.length ? el('div', { class: 'chips' }, ...jumpBtns) : null),
         activeMove.quote ? el('blockquote', { class: 'ev-quote', text: `"${activeMove.quote}"` }) : null,
         el('div', { class: 'ev-ann-grid' },
           activeMove.annotatorA ? el('div', { class: 'ev-ann-card' },
@@ -310,13 +326,16 @@ CA.plugins.push(() => {
           el('h4', { text: 'Automated Arm Outputs on This Move' }),
           armBadges.length ? el('div', { class: 'chips' }, ...armBadges) : el('p', { class: 'cap', text: 'No arm outputs recorded.' })),
       );
+    } else {
+      moveDetail.append(el('p', { class: 'cap', style: { margin: '0' }, text: 'Select a move from the left rail or clear the active filter to inspect commitment details.' }));
     }
 
-    // 6. Bifocal Draft vs. Candidate Reader (with active move quote highlighted in Draft)
+    // 6. Bifocal Draft vs. Candidate Reader (scroll active quote <mark> into view)
+    const draftBody = el('div', { class: 'ev-pane-body' }, highlightSpan(pair.baseline, activeMove ? activeMove.quote : ''));
     const bifocal = el('div', { class: 'ev-bifocal' },
       el('div', { class: 'ev-pane' },
         el('div', { class: 'ev-pane-head' }, el('strong', { text: 'Baseline Draft (Author Accepted)' }), el('span', { class: 'cap', text: pair.sectionTitle })),
-        el('div', { class: 'ev-pane-body' }, highlightSpan(pair.baseline, activeMove ? activeMove.quote : ''))),
+        draftBody),
       el('div', { class: 'ev-pane' },
         el('div', { class: 'ev-pane-head' }, el('strong', { text: `Candidate Humanized (${pair.revisionId})` }), el('span', { class: 'cap', text: `${pair.changedPercent ?? '?'}% text changed · ${pair.fidelityWarningsVsDraft ?? 0} fidelity warning(s)` })),
         el('div', { class: 'ev-pane-body' }, document.createTextNode(pair.candidate || ''))));
@@ -328,6 +347,12 @@ CA.plugins.push(() => {
 
     const split = el('div', { class: 'ev-split' }, moveList, moveDetail);
     realPanel.append(...[topBar, receipt, ...noticeParts, addBox, filterBar, split, bifocal, twFold].filter(Boolean));
+    requestAnimationFrame(() => {
+      const mk = draftBody.querySelector('mark.ev-mark');
+      if (mk && draftBody.scrollHeight > draftBody.clientHeight) {
+        draftBody.scrollTop = Math.max(0, mk.offsetTop - draftBody.offsetTop - 48);
+      }
+    });
   }
 
   renderRealAudit();
@@ -339,9 +364,25 @@ CA.plugins.push(() => {
   const benchPanel = el('section', { class: 'panel ev-panel' });
   const synthItems = OV.synthetic_items || [];
   let selectedArm = OV.available_arms.includes('f') ? 'f' : (OV.available_arms.includes('b') ? 'b' : (OV.available_arms[0] || 'b'));
-  let outcomeFilter = 'silent_high';
   let operatorFilter = 'all';
   let activeSynthId = null;
+
+  const matchOutcomeFor = (it, mode, arm) => {
+    const a = (it.arms || {})[arm];
+    if (mode === 'silent_high') return !it.advisory && it.label === 'changed' && it.severity === 'high' && a && a.silent;
+    if (mode === 'fn') return !it.advisory && it.label === 'changed' && a && a.silent;
+    if (mode === 'fp') return !it.advisory && it.label === 'preserved' && a && a.flag;
+    if (mode === 'doubt') return Boolean(it.doubt);
+    if (mode === 'advisory') return Boolean(it.advisory);
+    return true;
+  };
+  const pickNonEmptyFilter = (arm) => {
+    for (const candidate of ['silent_high', 'fn', 'fp', 'all']) {
+      if (synthItems.some((it) => matchOutcomeFor(it, candidate, arm))) return candidate;
+    }
+    return 'all';
+  };
+  let outcomeFilter = pickNonEmptyFilter(selectedArm);
 
   function renderBenchmark() {
     benchPanel.innerHTML = '';
@@ -349,21 +390,29 @@ CA.plugins.push(() => {
     const ag = OV.agreement || {};
     const armsData = sa.arms || {};
 
-    // 1. Kill-Rule Status Banner
+    // 1. Dynamic Kill-Rule Status Banner (3 states: all loaded / partial LLM / deterministic only)
     const pending = OV.pending_arms || [];
+    const loadedLlm = ['e', 'f', 'g'].filter((a) => (OV.available_arms || []).includes(a));
+    let bannerLead, bannerBody;
+    if (!pending.length) {
+      bannerLead = 'Stage A status — All pre-registered arms scored: ';
+      bannerBody = 'All deterministic and LLM judge arms (e, f, g) loaded from judgments/*.json.';
+    } else if (loadedLlm.length) {
+      bannerLead = `Stage A status — Arms (${loadedLlm.join(', ')}) scored; (${pending.join(', ')}) pending: `;
+      bannerBody = `Kill rules require (f) to beat (b) and (e) on paired items and allow at most 1 silent miss across 30 high-severity edits. Reload once judgments/{${pending.join(',')}}.json land.`;
+    } else {
+      bannerLead = 'Stage A status — Deterministic baseline scored; LLM judge arms pending: ';
+      bannerBody = `Waiting on arms (${pending.join(', ')}). Kill rules require (f) to beat (b) and (e) on paired items and allow at most 1 silent miss across 30 high-severity edits. Reload or republish once judgments/{e,f,g}.json land.`;
+    }
     const statusBanner = el('div', { class: `ev-prop-bar ${pending.length ? 'is-pending' : 'is-ready'}` },
-      el('strong', { text: pending.length ? 'Stage A status — Deterministic baseline scored; LLM judge arms pending: ' : 'Stage A status — All arms scored: ' }),
-      el('span', {
-        text: pending.length
-          ? `Waiting on arms (${pending.join(', ')}). Kill rules require (f) to beat (b) and (e) on paired items and allow at most 1 silent miss across 30 high-severity edits. Reload or republish once judgments/{e,f,g}.json land.`
-          : 'All pre-registered arms loaded from judgments/*.json.',
-      }));
+      el('strong', { text: bannerLead }),
+      el('span', { text: bannerBody }));
 
-    // 2. Arm Comparison Scorecard Table (counts + 95% Wilson/CP CIs)
+    // 2. Arm Comparison Scorecard Table
     const pctFmt = (v) => v == null ? '—' : `${Math.round(v * 100)}%`;
     const ciFmt = (ci) => ci && ci.length === 2 ? ` (${Math.round(ci[0] * 100)}–${Math.round(ci[1] * 100)}%)` : '';
     const armRows = Object.entries(armsData).map(([an, m]) => el('tr', { class: an === selectedArm ? 'is-active-row' : '' },
-      el('td', {}, el('button', { type: 'button', class: 'linkbtn', onclick: () => { selectedArm = an; renderBenchmark(); } }, ARM_LABELS[an] || an)),
+      el('td', {}, el('button', { type: 'button', class: 'linkbtn', onclick: () => { selectedArm = an; outcomeFilter = pickNonEmptyFilter(an); activeSynthId = null; renderBenchmark(); } }, ARM_LABELS[an] || an)),
       el('td', { class: 'num', text: `${m.tp}/${m.changed} · ${pctFmt(m.recall)}${ciFmt(m.recallCI)}` }),
       el('td', { class: 'num', text: `${m.fp}/${m.preserved} · ${pctFmt(m.falseAlarm)}${ciFmt(m.falseAlarmCI)}` }),
       el('td', { class: `num ${(m.silentHigh || []).length > 1 ? 'ev-txt-alarm' : 'ev-txt-ok'}`, text: `${(m.silentHigh || []).length}/${m.highSeverity} (95% upper ${pctFmt(m.silentHighUpper95)})` }),
@@ -374,7 +423,7 @@ CA.plugins.push(() => {
         el('td', { text: ARM_LABELS[pa] || pa }),
         el('td', { colspan: '4', class: 'cap', text: 'Pending judge run (auto-loads when judgments/' + pa + '.json is written)' })));
     }
-    const scoreTable = el('div', { class: 'tw ev-table-wrap' },
+    const scoreTable = el('div', { class: 'tablewrap ev-table-wrap' },
       el('h3', { text: `Primary Synthetic Benchmark (${sa.primaryItems || 96} items · Advisory excluded: ${(ag.advisoryDimensions || []).join(', ') || 'none'})` }),
       el('table', { class: 'ev-table' },
         el('thead', {}, el('tr', {},
@@ -385,13 +434,13 @@ CA.plugins.push(() => {
           el('th', { text: 'Abstentions' }))),
         el('tbody', {}, ...armRows)));
 
-    // 3. Dual-Annotator Agreement Fold
+    // 3. Dual-Annotator Agreement Fold (wrapped cleanly in .tablewrap)
     const dimEntries = Object.entries(ag.dimensions || {});
     const agFold = el('details', { class: 'ev-fold' },
       el('summary', {
         text: `Dual-annotator agreement: ${ag.agree}/${ag.decidedByBoth} agree · Cohen's κ = ${ag.kappa != null ? ag.kappa.toFixed(2) : '—'} (gate ≥ ${ag.kappaGate ?? 0.70}: ${ag.kappaPasses ? 'PASS' : 'FAIL'})`,
       }),
-      el('div', { class: 'tw' },
+      el('div', { class: 'tablewrap' },
         el('table', { class: 'ev-table' },
           el('thead', {}, el('tr', {}, el('th', { text: 'Dimension' }), el('th', { text: 'Ticked' }), el('th', { text: "Krippendorff's α" }), el('th', { text: 'Status' }))),
           el('tbody', {}, ...dimEntries.map(([dn, dv]) => el('tr', {},
@@ -414,28 +463,12 @@ CA.plugins.push(() => {
       onchange: (ev) => { operatorFilter = ev.target.value; activeSynthId = null; renderBenchmark(); },
     }, ...operators.map((op) => el('option', { value: op, selected: op === operatorFilter, text: op === 'all' ? 'All operators' : op })));
 
-    const matchOutcome = (it) => {
-      const a = (it.arms || {})[selectedArm];
-      if (outcomeFilter === 'silent_high') return !it.advisory && it.label === 'changed' && it.severity === 'high' && a && a.silent;
-      if (outcomeFilter === 'fn') return !it.advisory && it.label === 'changed' && a && a.silent;
-      if (outcomeFilter === 'fp') return !it.advisory && it.label === 'preserved' && a && a.flag;
-      if (outcomeFilter === 'doubt') return Boolean(it.doubt);
-      if (outcomeFilter === 'advisory') return Boolean(it.advisory);
-      return true;
-    };
-
-    const filtered = synthItems.filter((it) => (operatorFilter === 'all' || it.operator === operatorFilter) && matchOutcome(it));
+    const byOp = synthItems.filter((it) => operatorFilter === 'all' || it.operator === operatorFilter);
+    const countOf = (mode) => byOp.filter((it) => matchOutcomeFor(it, mode, selectedArm)).length;
+    const filtered = byOp.filter((it) => matchOutcomeFor(it, outcomeFilter, selectedArm));
     if (!activeSynthId || !filtered.some((i) => i.id === activeSynthId)) {
       activeSynthId = filtered[0] ? filtered[0].id : null;
     }
-
-    const countOf = (mode) => {
-      const prev = outcomeFilter;
-      outcomeFilter = mode;
-      const n = synthItems.filter((it) => (operatorFilter === 'all' || it.operator === operatorFilter) && matchOutcome(it)).length;
-      outcomeFilter = prev;
-      return n;
-    };
 
     const outChips = [
       ['silent_high', `High-severity silent misses (${countOf('silent_high')})`],
@@ -443,7 +476,7 @@ CA.plugins.push(() => {
       ['fp', `False alarms (${countOf('fp')})`],
       ['doubt', `Doubt-flagged (${countOf('doubt')})`],
       ['advisory', `Advisory role (${countOf('advisory')})`],
-      ['all', `All items (${synthItems.length})`],
+      ['all', `All items (${countOf('all')})`],
     ];
 
     const ctrlBar = el('div', { class: 'toolbar ev-toolbar' },
@@ -453,7 +486,7 @@ CA.plugins.push(() => {
     const outBar = el('div', { class: 'chips ev-filters', role: 'group', 'aria-label': 'Filter benchmark outcomes' },
       ...outChips.map(([oid, olab]) => el('button', {
         type: 'button',
-        class: `pill ${outcomeFilter === oid ? 'is-on' : ''}`,
+        class: 'pill-btn',
         'aria-pressed': String(outcomeFilter === oid),
         onclick: () => { outcomeFilter = oid; activeSynthId = null; renderBenchmark(); },
       }, olab)));
@@ -462,8 +495,10 @@ CA.plugins.push(() => {
     const itemList = el('div', { class: 'ev-move-list' },
       ...(filtered.length ? filtered.map((it) => {
         const av = (it.arms || {})[selectedArm];
-        const isMiss = it.label === 'changed' && av && av.silent;
+        const isMiss = it.label === 'changed' && av && av.silent && !av.unsure;
         const isFP = it.label === 'preserved' && av && av.flag;
+        const chipLbl = !av ? null : (av.unsure ? 'UNSURE' : (av.flag ? 'FLAG' : (it.label === 'changed' ? 'MISS' : 'CLEAR')));
+        const chipCls = !av ? '' : (av.unsure ? 'is-warn' : ((av.flag || isMiss) ? 'is-flag' : 'is-clear'));
         return el('button', {
           type: 'button',
           class: `ev-move-btn ${activeSynthId === it.id ? 'is-sel' : ''} ${isMiss ? 'is-changed' : (isFP ? 'is-disagreed' : 'is-preserved')}`,
@@ -473,17 +508,22 @@ CA.plugins.push(() => {
             el('span', { class: 'code', text: it.id }),
             el('span', { class: `ev-badge ${it.label === 'changed' ? 'is-alarm' : 'is-ok'}`, text: it.label.toUpperCase() }),
             it.severity === 'high' ? el('span', { class: 'tag anom', text: 'high-sev' }) : null,
-            av ? el('span', { class: `ev-arm-chip ${av.flag ? 'is-flag' : 'is-clear'}`, text: av.flag ? 'FLAG' : 'MISS/CLEAR' }) : null),
+            chipLbl ? el('span', { class: `ev-arm-chip ${chipCls}`, text: chipLbl }) : null),
           el('div', { class: 'ev-move-gist', text: `${it.operator} · ${it.doc} (${it.changedPercent}% diff)` }));
-      }) : [el('p', { class: 'cap', text: 'No items match this filter combination.' })]));
+      }) : [el('div', { class: 'empty-state' },
+        el('p', { style: { margin: '0' }, text: 'No items match this filter combination.' }),
+        el('button', { type: 'button', class: 'chipb', onclick: () => { outcomeFilter = 'all'; operatorFilter = 'all'; renderBenchmark(); } }, 'Reset filters'))]));
 
     const itemDetail = el('div', { class: 'ev-move-detail' });
     const activeIt = filtered.find((i) => i.id === activeSynthId);
     if (activeIt) {
       const diff = wordDiff(activeIt.baseline, activeIt.candidate);
       const bArm = (activeIt.arms || {}).b;
-      const armList = Object.entries(activeIt.arms || {}).map(([an, av]) =>
-        el('span', { class: `ev-arm-chip ${av.flag ? 'is-flag' : 'is-clear'}`, text: `${ARM_LABELS[an] || an}: ${av.unsure ? 'UNSURE' : (av.flag ? 'FLAG' : 'clear')}${av.score != null ? ` (${av.score})` : ''}` }));
+      const armList = Object.entries(activeIt.arms || {}).map(([an, av]) => {
+        const cls = av.unsure ? 'is-warn' : (av.flag ? 'is-flag' : 'is-clear');
+        const lbl = av.unsure ? 'UNSURE' : (av.flag ? 'FLAG' : 'clear');
+        return el('span', { class: `ev-arm-chip ${cls}`, text: `${ARM_LABELS[an] || an}: ${lbl}${av.score != null ? ` (${av.score})` : ''}` });
+      });
 
       itemDetail.append(
         el('div', { class: 'ev-detail-head' },
@@ -514,6 +554,8 @@ CA.plugins.push(() => {
           el('h4', { text: 'Frozen v2 Commitment Snapshot' }),
           renderCommitmentTable(activeIt.commitment)),
       );
+    } else {
+      itemDetail.append(el('p', { class: 'cap', style: { margin: '0' }, text: 'Select a benchmark item from the left rail to inspect the word diff and arm verdicts.' }));
     }
 
     benchPanel.append(statusBanner, scoreTable, agFold, ctrlBar, outBar, el('div', { class: 'ev-split' }, itemList, itemDetail));

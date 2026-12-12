@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 
 from ..ir import CORE_REL_TYPES, derive_capabilities, sha256_file
+from ..mdlite import render_markdown
 
 DEFAULT_EXP_DIR = (
     Path.home()
@@ -132,7 +133,7 @@ def _extract_arm_unit(judg: dict, arm: str, unit_id: str, move_id: str | None = 
                 'silent': bool(mv.get('silent', not mv.get('flag'))),
                 'unsure': bool(mv.get('unsure', False)),
             }
-            if 'score' in mv:
+            if 'score' in mv and mv['score'] is not None:
                 out['score'] = round(float(mv['score']), 3)
             if 'verdict' in mv:
                 out['verdict'] = mv['verdict']
@@ -160,15 +161,21 @@ def _extract_arm_unit(judg: dict, arm: str, unit_id: str, move_id: str | None = 
 
 
 def _compute_propagation(moves: list[dict]) -> dict:
-    """Deterministic forward propagation along move.supports edges.
+    """Deterministic forward propagation along positive move.supports edges.
 
-    Any move that is changed/disagreed propagates 'compromised_upstream' to moves it supports.
+    Any changed, lost, or annotator-disagreed supporting move propagates 'compromised_upstream'
+    to moves it positively supports (rebuttal/counter edges are excluded from positive support).
     """
     by_id = {m['id']: m for m in moves}
-    changed_ids = {m['id'] for m in moves if m.get('consensus') in ('changed', 'lost', 'disagreed')}
-    # edges: child supports parent -> parent depends on child
+    changed_ids = {m['id'] for m in moves if m.get('consensus') in ('changed', 'lost')}
+    disagreed_ids = {m['id'] for m in moves if m.get('consensus') == 'disagreed'}
+    compromised_ids = changed_ids | disagreed_ids
+    # edges: child positively supports parent -> parent depends on child
     children_of = defaultdict(list)
     for m in moves:
+        mkind = (m.get('kind') or '').lower()
+        if mkind in ('rebuttal', 'counter'):
+            continue
         sup = m.get('supports')
         if isinstance(sup, str) and sup in by_id:
             children_of[sup].append(m['id'])
@@ -184,7 +191,7 @@ def _compute_propagation(moves: list[dict]) -> dict:
             supports_targets[k].append(parent)
 
     propagated_from: dict[str, set[str]] = defaultdict(set)
-    for cid in changed_ids:
+    for cid in compromised_ids:
         seen = {cid}
         stack = [cid]
         while stack:
@@ -197,16 +204,17 @@ def _compute_propagation(moves: list[dict]) -> dict:
 
     direct_core = [
         m['id'] for m in moves
-        if m['id'] in changed_ids and (m.get('main') or (m.get('commitment') or {}).get('weight') == 'core')
+        if m['id'] in compromised_ids and (m.get('main') or (m.get('commitment') or {}).get('weight') == 'core')
     ]
     indirect_core = [
         m['id'] for m in moves
-        if m['id'] not in changed_ids
+        if m['id'] not in compromised_ids
         and m['id'] in propagated_from
         and (m.get('main') or (m.get('commitment') or {}).get('weight') == 'core')
     ]
     return {
         'direct_changed': sorted(changed_ids),
+        'direct_disagreed': sorted(disagreed_ids),
         'direct_core_compromised': direct_core,
         'upstream_core_compromised': indirect_core,
         'propagated_map': {k: sorted(v) for k, v in propagated_from.items()},
@@ -342,11 +350,12 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
                 'src': 'corpus/texts.json',
                 'where': f'Document {doc_id}',
                 'line_start': None, 'line_end': None,
-                'format': 'markdown',
-                'content': '\n\n'.join(md_lines) or f'Draftline document `{doc_id}`.',
+                'format': 'html',
+                'content': render_markdown('\n\n'.join(md_lines) or f'Draftline document `{doc_id}`.'),
                 'refs': [], 'status': None,
             }],
         })
+        doc_members[doc_id].append(doc_eid)
 
         stamped_secs = {s['sectionId']: s for s in arg_doc.get('sections', []) if s.get('sectionId')}
         for sec in d.get('sections', []):
@@ -390,11 +399,12 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
                     'src': 'corpus/texts.json',
                     'where': f'{doc_id} · {sec.get("title") or sid} (draft)',
                     'line_start': None, 'line_end': None,
-                    'format': 'markdown',
-                    'content': '\n\n'.join(sec_md_parts) or 'No baseline draft text recorded.',
+                    'format': 'html',
+                    'content': render_markdown('\n\n'.join(sec_md_parts) or 'No baseline draft text recorded.'),
                     'refs': [], 'status': None,
                 }],
             })
+            doc_members[doc_id].append(sec_eid)
             add_rel(sec_eid, doc_eid, 'part_of')
 
             # Build move entities
@@ -471,8 +481,8 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
                         'src': 'snapshots/v2-commitments.json' if commit else 'baselines/stamped',
                         'where': f'{doc_id} · {sec.get("title") or sid} · {mid}',
                         'line_start': None, 'line_end': None,
-                        'format': 'markdown',
-                        'content': '\n\n'.join(prose_parts) or gist or mid,
+                        'format': 'html',
+                        'content': render_markdown('\n\n'.join(prose_parts) or gist or mid),
                         'refs': [], 'status': None,
                     }],
                 })
@@ -659,37 +669,48 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
             'annotatorB': ann_b,
         })
 
-    # Classifications for Multi-Dimension view
-    classifications = [
-        {
-            'id': 'ep-weight',
-            'title': 'Commitment Weight',
-            'question': 'Which claims are load-bearing core commitments vs. supporting or incidental moves?',
+    # Distinct classifications for Multi-Dimension view (every ID matches entity.classifications[])
+    classifications = []
+    weight_q = {
+        'core': 'Load-bearing core claims and main theses whose alteration compromises the argument.',
+        'supporting': 'Supporting reasons, evidence, and distinctions backing core claims.',
+        'incidental': 'Incidental framing or rhetorical moves peripheral to the main thesis.',
+    }
+    for wt in ('core', 'supporting', 'incidental'):
+        if weight_members.get(wt):
+            classifications.append({
+                'id': f'wt-{wt}',
+                'title': f'Weight · {wt.title()}',
+                'question': weight_q[wt],
+                'root_entity': None,
+                'member_ids': weight_members[wt],
+            })
+    for fc in sorted(force_members):
+        classifications.append({
+            'id': f'fc-{fc}',
+            'title': f'Force · {fc.replace("_", " ").title()}',
+            'question': f'Moves carrying "{fc}" illocutionary force.',
             'root_entity': None,
-            'member_ids': weight_members.get('core', []) + weight_members.get('supporting', []) + weight_members.get('incidental', []),
-        },
-        {
-            'id': 'ep-force',
-            'title': 'Illocutionary Force',
-            'question': 'Is the claim asserted outright, proposed tentatively, supposed, or merely reported?',
+            'member_ids': force_members[fc],
+        })
+    for sp in sorted(speaker_members):
+        classifications.append({
+            'id': f'sp-{sp}',
+            'title': f'Speaker · {sp.replace("_", " ").title()}',
+            'question': f'Commitments attributed to "{sp}".',
             'root_entity': None,
-            'member_ids': [eid for lst in force_members.values() for eid in lst],
-        },
-        {
-            'id': 'ep-speaker',
-            'title': 'Speaker Attribution',
-            'question': 'Who owns the commitment — the author, a cited source, or an opponent?',
-            'root_entity': None,
-            'member_ids': [eid for lst in speaker_members.values() for eid in lst],
-        },
-        {
-            'id': 'ep-doc',
-            'title': 'Draftline Documents (4)',
-            'question': 'How do moves partition across the four Draftline manuscripts?',
-            'root_entity': None,
-            'member_ids': [eid for lst in doc_members.values() for eid in lst],
-        },
-    ]
+            'member_ids': speaker_members[sp],
+        })
+    for d in texts.get('documents', []):
+        doc_id = d['id']
+        if doc_members.get(doc_id):
+            classifications.append({
+                'id': f'doc-{doc_id}',
+                'title': f'Manuscript · {d.get("title") or doc_id}',
+                'question': 'Document, sections, and baseline argument moves from this Draftline manuscript.',
+                'root_entity': f'doc-{doc_id}',
+                'member_ids': doc_members[doc_id],
+            })
 
     used_rels = {r['rel'] for r in relations}
     rel_types = {k: dict(v) for k, v in CORE_REL_TYPES.items() if k in used_rels}
@@ -776,7 +797,13 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
                 'synthetic_items': synth_out,
             },
         }],
-        'coverage': {'files': [], 'not_placed': []},
+        'coverage': {
+            'files': [
+                {'src': Path(s['path']).name, 'content_lines': s.get('lines', 0), 'placed_lines': s.get('lines', 0)}
+                for s in sources
+            ],
+            'not_placed': [],
+        },
         'capabilities': {},
     }
     doc['capabilities'] = derive_capabilities(doc)

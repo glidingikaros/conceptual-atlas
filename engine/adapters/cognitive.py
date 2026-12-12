@@ -5,11 +5,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities, sha256_file
+from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities, repo_rel_path, sha256_file
 
 CORPUS_DIR = ROOT / 'corpora' / 'cognitive-feasibility'
 EXTRACT_PY = CORPUS_DIR / 'visualiser' / 'extract.py'
 TAXONOMY_JSON = CORPUS_DIR / 'visualiser' / 'taxonomy.json'
+
+_LOCAL_LINK_RE = re.compile(
+    r'<a\s+href="(?:file://)?(?:/Users/|/home/|[^"]*\.t3/scratch/)[^"]*">(.*?)</a>',
+    re.IGNORECASE | re.DOTALL,
+)
+_LOCAL_RAW_RE = re.compile(r'(?:file://)?(?:/Users/[^\s"<>&]+|/home/[^\s"<>&]+|[^\s"<>&]*\.t3/scratch/[^\s"<>&]+)')
+
+
+def _scrub_public_html(text: str) -> str:
+    """Strip local machine file hrefs from public facet HTML while keeping visible labels readable."""
+    cleaned = _LOCAL_LINK_RE.sub(r'<code>\1</code>', text)
+    cleaned = _LOCAL_RAW_RE.sub(lambda m: Path(m.group(0)).name, cleaned)
+    return cleaned
 
 
 def compile_cognitive(rebuild_extract: bool = True, include_private: bool = False) -> dict:
@@ -19,6 +32,11 @@ def compile_cognitive(rebuild_extract: bool = True, include_private: bool = Fals
 
     def norm_rel(r: str) -> str:
         return re.sub(r'[^a-z0-9]+', '_', r.lower()).strip('_')
+
+    def is_personal_entity(ent: dict) -> bool:
+        return ent.get('id') == 'prof-6' or bool((ent.get('data') or {}).get('is_personal'))
+
+    raw_entities = [e for e in raw['entities'] if include_private or not is_personal_entity(e)]
 
     role_map = {'axiom': 'axiom', 'theorem': 'theorem', 'criterion': 'criterion', 'primitive': 'primitive'}
     loom_map = {'theorem': 'c0-theorems', 'axiom': 'c1-axioms', 'criterion': 'c2-criteria'}
@@ -48,11 +66,19 @@ def compile_cognitive(rebuild_extract: bool = True, include_private: bool = Fals
     }
 
     entities, relations, rel_types = [], [], {}
-    known_ids = {e['id'] for e in raw['entities']}
-    for e in raw['entities']:
+    known_ids = {e['id'] for e in raw_entities}
+    for e in raw_entities:
         data = dict(e.get('data') or {})
         if e.get('excerpt'):
             data['excerpt'] = e['excerpt']
+        facets = []
+        for f in e.get('facets', []):
+            if not include_private and 'personal_leverage' in f.get('src', ''):
+                continue
+            html_content = f['html'] if include_private else _scrub_public_html(f['html'])
+            facets.append({
+                'src': f['src'], 'where': f['where'], 'format': 'html', 'content': html_content,
+            })
         entities.append({
             'id': e['id'],
             'kind': e['kind'],
@@ -63,9 +89,7 @@ def compile_cognitive(rebuild_extract: bool = True, include_private: bool = Fals
             'loom_col': loom_map.get(e['kind']),
             'epistemic_role': role_map.get(e['kind']),
             'data': data,
-            'facets': [{
-                'src': f['src'], 'where': f['where'], 'format': 'html', 'content': f['html'],
-            } for f in e.get('facets', []) if include_private or 'personal_leverage' not in f.get('src', '')],
+            'facets': facets,
         })
         for l in e.get('links', []):
             if l['to'] not in known_ids:
@@ -104,22 +128,22 @@ def compile_cognitive(rebuild_extract: bool = True, include_private: bool = Fals
     doc = {
         'ir_version': '1.0',
         'corpus': {
-            'id': 'cognitive-feasibility',
-            'title': 'Cognitive Taxonomy & Manual',
+            'id': 'cognitive-feasibility-private' if include_private else 'cognitive-feasibility',
+            'title': 'Cognitive Taxonomy & Manual' + (' (Private)' if include_private else ''),
             'subtitle': 'The taxonomy rates a task by its skill domain (24) and its tier (7, each tied to an IQ band), then shifts that demand by access rung, operation, conditions, and tools.',
             'version': '2.2',
             'updated': '2026-11-21',
             'kind': 'hybrid',
             'editable': False,
             'home': None,
-            'sources': [{'path': str(TAXONOMY_JSON), 'sha256': sha256_file(TAXONOMY_JSON), 'role': 'compiled_taxonomy'}],
+            'sources': [{'path': repo_rel_path(TAXONOMY_JSON), 'sha256': sha256_file(TAXONOMY_JSON), 'role': 'compiled_taxonomy'}],
             'plugins': ['cognitive'],
         },
         'kinds': {
             k: {'singular': kind_labels.get(k, (k.title(), k.title() + 's', 'taxonomic'))[0],
                 'plural': kind_labels.get(k, (k.title(), k.title() + 's', 'taxonomic'))[1],
                 'category': kind_labels.get(k, (k.title(), k.title() + 's', 'taxonomic'))[2]}
-            for k in sorted({e['kind'] for e in raw['entities']})
+            for k in sorted({e['kind'] for e in raw_entities})
         },
         'relation_types': rel_types,
         'eras': [], 'strata': [],

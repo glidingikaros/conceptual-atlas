@@ -7,11 +7,11 @@ frontmatter/fences must belong to a declared entity, and every relation endpoint
 import re
 from pathlib import Path
 
-from .ir import CORE_REL_TYPES, derive_capabilities, sha256_file
+from .ir import CORE_REL_TYPES, derive_capabilities, pluralize_kind, repo_rel_path, sha256_file
 from .mdlite import render_markdown
 
-HEADING_RE = re.compile(r'^(#{1,4})\s+(.*?)(?:\s+\{#([a-z0-9_-]+)\})?\s*$')
-REF_RE = re.compile(r'\[\[([a-z0-9_-]+)(?:\|[^\]]+)?\]\]')
+HEADING_RE = re.compile(r'^(#{1,4})\s+(.*?)(?:\s+\{#([A-Za-z0-9._-]+)\})?\s*$')
+REF_RE = re.compile(r'\[\[([A-Za-z0-9._-]+)(?:\|[^\]]+)?\]\]')
 CODE_SPAN_RE = re.compile(r'`[^`]+`')
 
 
@@ -37,16 +37,49 @@ def parse_yaml_block(text: str):
             return int(s)
         if s.startswith('[') and s.endswith(']'):
             inner = s[1:-1].strip()
-            return [parse_scalar(x) for x in inner.split(',')] if inner else []
-        if s.startswith('{') and s.endswith('}'):
-            out, inner = {}, s[1:-1].strip()
-            parts, buf, depth = [], [], 0
+            if not inner:
+                return []
+            parts, buf, depth, quote = [], [], 0, None
             for ch in inner:
-                if ch in '[{':
+                if quote:
+                    buf.append(ch)
+                    if ch == quote:
+                        quote = None
+                elif ch in ('"', "'"):
+                    quote = ch
+                    buf.append(ch)
+                elif ch in '[{':
                     depth += 1
+                    buf.append(ch)
                 elif ch in ']}':
                     depth -= 1
-                if ch == ',' and depth == 0:
+                    buf.append(ch)
+                elif ch == ',' and depth == 0:
+                    parts.append(''.join(buf))
+                    buf = []
+                else:
+                    buf.append(ch)
+            if buf:
+                parts.append(''.join(buf))
+            return [parse_scalar(x) for x in parts]
+        if s.startswith('{') and s.endswith('}'):
+            out, inner = {}, s[1:-1].strip()
+            parts, buf, depth, quote = [], [], 0, None
+            for ch in inner:
+                if quote:
+                    buf.append(ch)
+                    if ch == quote:
+                        quote = None
+                elif ch in ('"', "'"):
+                    quote = ch
+                    buf.append(ch)
+                elif ch in '[{':
+                    depth += 1
+                    buf.append(ch)
+                elif ch in ']}':
+                    depth -= 1
+                    buf.append(ch)
+                elif ch == ',' and depth == 0:
                     parts.append(''.join(buf))
                     buf = []
                 else:
@@ -83,11 +116,10 @@ def parse_yaml_block(text: str):
                         rest = s[2:].strip()
                         if rest.startswith('{'):
                             items.append(parse_scalar(rest))
-                        else:
+                        elif ':' in rest and not rest.startswith(('"', "'")):
                             obj = {}
-                            if ':' in rest:
-                                fk, _, fv = rest.partition(':')
-                                obj[fk.strip()] = parse_scalar(fv)
+                            fk, _, fv = rest.partition(':')
+                            obj[fk.strip()] = parse_scalar(fv)
                             i += 1
                             while i < len(lines) and lines[i].startswith('    '):
                                 ss = lines[i].strip()
@@ -97,6 +129,8 @@ def parse_yaml_block(text: str):
                                 i += 1
                             items.append(obj)
                             continue
+                        else:
+                            items.append(parse_scalar(rest))
                     i += 1
                 root[k] = items
         else:
@@ -111,7 +145,9 @@ def _parse_chapter(path: Path, entities: list, entity_by_id: dict, relations: li
     start_idx = 0
     meta = None
     if lines and lines[0].strip() == '---':
-        fm_end = next(i for i in range(1, len(lines)) if lines[i].strip() == '---')
+        fm_end = next((i for i in range(1, len(lines)) if lines[i].strip() == '---'), None)
+        if fm_end is None:
+            raise ValueError(f'{path.name}: unclosed YAML frontmatter (missing closing ---)')
         if not skip_frontmatter:
             meta = parse_yaml_block('\n'.join(lines[1:fm_end]))
         consumed.update(range(0, fm_end + 1))
@@ -201,7 +237,7 @@ def _parse_chapter(path: Path, entities: list, entity_by_id: dict, relations: li
         'why': 'unattached prose line outside entity section',
     } for idx in unplaced]
     cov_entry = {'src': path.name, 'content_lines': len(content_lines), 'placed_lines': len(content_lines) - len(unplaced)}
-    src_entry = {'path': str(path), 'sha256': sha256_file(path), 'role': 'theory_pack_chapter', 'lines': len(lines)}
+    src_entry = {'path': repo_rel_path(path), 'sha256': sha256_file(path), 'role': 'theory_pack_chapter', 'lines': len(lines)}
     return meta, cov_entry, not_placed, src_entry
 
 
@@ -217,14 +253,14 @@ def compile_theory_pack(path: Path) -> dict:
         if not manifest_path.exists():
             raise ValueError(f'{path}: multi-file Theory Pack directory requires manifest.yaml')
         meta = parse_yaml_block(manifest_path.read_text(encoding='utf-8'))
-        sources.append({'path': str(manifest_path), 'sha256': sha256_file(manifest_path), 'role': 'manifest', 'lines': len(manifest_path.read_text(encoding='utf-8').splitlines())})
+        sources.append({'path': repo_rel_path(manifest_path), 'sha256': sha256_file(manifest_path), 'role': 'manifest', 'lines': len(manifest_path.read_text(encoding='utf-8').splitlines())})
         chapters = [path / name for name in meta.get('chapters', [])] if meta.get('chapters') else sorted(path.glob('*.md'))
         for ch in chapters:
             _m, cf, np, se = _parse_chapter(ch, entities, entity_by_id, relations, raw_prose, skip_frontmatter=True)
             cov_files.append(cf)
             not_placed.extend(np)
             sources.append(se)
-        home_path = str(path)
+        home_path = repo_rel_path(path)
     else:
         meta, cf, np, se = _parse_chapter(path, entities, entity_by_id, relations, raw_prose, skip_frontmatter=False)
         if not meta:
@@ -232,11 +268,17 @@ def compile_theory_pack(path: Path) -> dict:
         cov_files.append(cf)
         not_placed.extend(np)
         sources.append(se)
-        home_path = str(path)
+        home_path = repo_rel_path(path)
 
     titles = {e['id']: e['title'] for e in entities}
     roles = {e['id']: e.get('epistemic_role') or '' for e in entities}
     for src_name, eid, lstart, lend, text in raw_prose:
+        if eid not in entity_by_id:
+            not_placed.append({
+                'src': src_name, 'line': lstart, 'text': f'{{#{eid}}} {text[:80]}',
+                'why': f'prose anchored to undeclared entity id "{eid}"',
+            })
+            continue
         no_code = CODE_SPAN_RE.sub('', text)
         refs = sorted(set(REF_RE.findall(no_code)))
         entity_by_id[eid]['facets'].append({
@@ -250,12 +292,22 @@ def compile_theory_pack(path: Path) -> dict:
             'status': entity_by_id[eid].get('epistemic_role'),
         })
 
-    cls_list = meta.get('classifications', [])
+    cls_list = [dict(c) for c in (meta.get('classifications') or [])]
     for c in cls_list:
         c['member_ids'] = [e['id'] for e in entities if c['id'] in e.get('classifications', [])]
         c.setdefault('root_entity', None)
 
+    custom_rels = meta.get('relation_types') or {}
     used_rels = sorted({r['rel'] for r in relations})
+    rel_types = {}
+    for r in used_rels:
+        if r in CORE_REL_TYPES:
+            rel_types[r] = CORE_REL_TYPES[r]
+        elif r in custom_rels:
+            rel_types[r] = custom_rels[r]
+        else:
+            rel_types[r] = {'group': 'associative', 'out_label': r.replace('_', ' ').capitalize(), 'in_label': f'From ({r})', 'load_bearing': False}
+
     doc = {
         'ir_version': '1.0',
         'corpus': {
@@ -271,10 +323,10 @@ def compile_theory_pack(path: Path) -> dict:
             'plugins': meta.get('plugins', []),
         },
         'kinds': {
-            k: {'singular': k.replace('_', ' ').title(), 'plural': k.replace('_', ' ').title() + 's', 'category': 'theoretical'}
+            k: {'singular': k.replace('_', ' ').title(), 'plural': pluralize_kind(k.replace('_', ' ').title()), 'category': 'theoretical'}
             for k in sorted({e['kind'] for e in entities})
         },
-        'relation_types': {r: CORE_REL_TYPES[r] for r in used_rels},
+        'relation_types': rel_types,
         'eras': meta.get('eras', []),
         'strata': meta.get('strata', []),
         'loom_columns': meta.get('loom_columns', []),

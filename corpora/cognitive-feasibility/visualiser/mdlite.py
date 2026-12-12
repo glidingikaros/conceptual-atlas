@@ -154,6 +154,14 @@ def tex_plain(s):
 
 # ---------------------------------------------------------------- inline Markdown
 
+def _safe_href(href):
+    h = (href or '').strip()
+    lo = h.lower()
+    if lo.startswith(('http://', 'https://', 'mailto:', '#', '/', './', '../')):
+        return h
+    return None
+
+
 def inline(s):
     keep = []
 
@@ -161,8 +169,14 @@ def inline(s):
         keep.append(fragment)
         return f'\x00{len(keep) - 1}\x00'
 
-    s = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', lambda m: stash(
-        f'<a href="{html.escape(m[2], quote=True)}">{inline(m[1])}</a>'), s)
+    def _mk_link(m):
+        safe = _safe_href(m[2])
+        lbl = inline(m[1])
+        if not safe:
+            return stash(lbl)
+        return stash(f'<a href="{html.escape(safe, quote=True)}">{lbl}</a>')
+
+    s = re.sub(r'\[([^\]]+)\]\(([^)\s]+)\)', _mk_link, s)
     s = re.sub(r'\$\$(.+?)\$\$', lambda m: stash(f'<span class="dm">{tex(m[1])}</span>'), s)
     s = re.sub(r'(?<!\\)\$(.+?)(?<!\\)\$', lambda m: stash(f'<span class="m">{tex(m[1])}</span>'), s)
     s = re.sub(r'`([^`]+)`', lambda m: stash(f'<code>{html.escape(m[1])}</code>'), s)

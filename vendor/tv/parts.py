@@ -590,12 +590,16 @@ def edit_record(text, resolved, version, date, change):
 
 
 # ---------------------------------------------------------------- the companion part
-SECTION = re.compile(r'^## (?:(\d+)\.\s+)?([A-Z]+) — (.*)$')
+SECTION = re.compile(r'^## (?:(\d+)\.\s+)?([A-Z]+)(?: — |\.\s+)(.*)$')
 HEAD = re.compile(r'^### `?([A-Z]+\.\d+)`?(?: (.*))?$')
-ITEM = re.compile(r'^- \*\*`?([A-Z]+\.\d+)`?(?: ([^*]*?))?\*\*(.*)$')
+ITEM = re.compile(r'^- \*\*`?([A-Z]+\.\d+)`?(?:(?:\s*·\s*|\s+)([^*]*?))?\*\*(.*)$')
+BULLET_PLAIN = re.compile(r'^- `([A-Z]+\.\d+)`(?:\s*·\s*|\s+)(.*)$')
+PARA_BOLD = re.compile(r'^\*\*`([A-Z]+\.\d+)`(?:\s*·\s*|\s+)([^*]*?)\*\*(.*)$')
+TABLE_NODE = re.compile(r'^\|\s*`([A-Z]+\.\d+)`\s*\|\s*([^|]*?)\s*\|(.*)$')
 TLITEM = re.compile(r'^(\d+)\. \*\*([^*]*?)\*\*(.*)$')
 VERSION_LINE = re.compile(r'^(- \*\*Version:\*\* )(\S+)(?: \(([^)]*)\))?(.*)$')
-LOG_ITEM = re.compile(r'^- (?:\*\*)?(\S+) \(([^)]*)\):(?:\*\*)?\s*(.*)$')
+VERSION_LINE_V3 = re.compile(r'^(\*\*Version )(\S+)(\s*·\s*)([^*]+)(\*\*)(.*)$')
+LOG_ITEM = re.compile(r'^- (?:\*\*)?(\S+) \(([^)]*)\)(?::(?:\*\*)?|(?:\*\*)?\s*(?::|—|-))\s*(.*)$')
 
 
 def bold_name(s):
@@ -612,7 +616,8 @@ class Companion:
 
 
 def is_tl_section(line):
-    return line.startswith('## ') and 'through-line' in line.lower()
+    lo = line.lower()
+    return line.startswith('## ') and ('through-line' in lo or 'connections across subjects' in lo)
 
 
 def companion_blocks(lines):
@@ -645,12 +650,36 @@ def companion_blocks(lines):
             out[m.group(1)] = (n, end, 'heading', sec)
             n = end
             continue
+        m = TABLE_NODE.match(s)
+        if m:
+            eid = m.group(1)
+            if eid.startswith('TL.'):
+                out[eid] = (n, n + 1, 'tl_table', 'TL')
+            else:
+                parent_sec = sec or eid.split('.')[0]
+                out[eid] = (n, n + 1, 'table', parent_sec)
+            n += 1
+            continue
         m = ITEM.match(s)
-        if m and sec:
+        if m and (sec or m.group(1)):
             end = n + 1
             while end < len(lines) and lines[end].startswith('  ') and lines[end].strip():
                 end += 1
-            out[m.group(1)] = (n, end, 'item', sec)
+            out[m.group(1)] = (n, end, 'item', sec or m.group(1).split('.')[0])
+            n = end
+            continue
+        m = BULLET_PLAIN.match(s)
+        if m:
+            end = n + 1
+            while end < len(lines) and lines[end].startswith('  ') and lines[end].strip():
+                end += 1
+            out[m.group(1)] = (n, end, 'bullet_plain', sec or m.group(1).split('.')[0])
+            n = end
+            continue
+        m = PARA_BOLD.match(s)
+        if m:
+            end = n + 1
+            out[m.group(1)] = (n, end, 'para_bold', sec or m.group(1).split('.')[0])
             n = end
             continue
         m = TLITEM.match(s)
@@ -672,6 +701,12 @@ def entry_name(line, form):
         return (HEAD.match(line).group(2) or '').strip()
     if form == 'item':
         return bold_name(ITEM.match(line).group(2))
+    if form == 'bullet_plain':
+        return (BULLET_PLAIN.match(line).group(2) or '').strip()
+    if form == 'para_bold':
+        return bold_name(PARA_BOLD.match(line).group(2))
+    if form in ('table', 'tl_table'):
+        return (TABLE_NODE.match(line).group(2) or '').strip()
     return bold_name(TLITEM.match(line).group(2))
 
 
@@ -686,6 +721,10 @@ def read_companion(text, part='interests-taxonomy.md'):
         m = VERSION_LINE.match(s)
         if m and version is None:
             version = m.group(2)
+        elif version is None:
+            m3 = VERSION_LINE_V3.match(s)
+            if m3:
+                version = m3.group(2)
         if s.strip() == '**Changelog**':
             in_log = True
             continue
@@ -754,8 +793,8 @@ def rename_plan(blocks, lines, entry, old_name):
     if form == 'section':
         m = SECTION.match(line)
         return ('heading', m.start(3), end, '')
-    if form in ('item', 'tl'):
-        m = ITEM.match(line) if form == 'item' else TLITEM.match(line)
+    if form in ('item', 'tl', 'para_bold'):
+        m = ITEM.match(line) if form == 'item' else (PARA_BOLD.match(line) if form == 'para_bold' else TLITEM.match(line))
         txt = m.group(2)
         if txt is None or not txt.strip():
             return None
@@ -764,6 +803,15 @@ def rename_plan(blocks, lines, entry, old_name):
         if txt.rstrip().endswith('.'):
             b -= 1
         return ('heading', a, b, '')
+    if form == 'bullet_plain':
+        m = BULLET_PLAIN.match(line)
+        return ('heading', m.start(2), end, '')
+    if form in ('table', 'tl_table'):
+        m = TABLE_NODE.match(line)
+        txt = m.group(2)
+        if txt is None:
+            return None
+        return ('heading', m.start(2), m.end(2), '')
     return None
 
 
@@ -783,9 +831,9 @@ def can_apply(blocks, lines, c, old_name):
     if k == 'rename':
         return True
     if k == 'move':
-        return c['entry'] in blocks and c['to'] in blocks
+        return c['entry'] in blocks and (c['to'] in blocks or bool(_kids(blocks, c['to'])))
     if k == 'addNode':
-        return c['to'] in blocks
+        return c['to'] in blocks or bool(_kids(blocks, c['to']))
     return True                                   # an added domain; a drawn or removed line needs no block
 
 
@@ -844,7 +892,7 @@ def _section_content_end(lines, blocks, did):
 
 
 def _kids(blocks, did):
-    return sorted([v for v in blocks.values() if v[3] == did and v[2] in ('heading', 'item')])
+    return sorted([v for v in blocks.values() if v[3] == did and v[2] in ('heading', 'item', 'table', 'bullet_plain', 'para_bold')])
 
 
 def _insert(lines, at, block, form, prev_form):
@@ -883,7 +931,14 @@ def _apply_one(lines, c, old_name):
     elif k == 'addNode':
         kids = _kids(blocks, c['to'])
         form = kids[-1][2] if kids else 'item'     # decision 42; no sibling: a list item (A-G16-1)
-        block = [f'### {c["entry"]} {c["name"]}'] if form == 'heading' else [f'- **{c["entry"]} {c["name"]}**']
+        if form == 'heading':
+            block = [f'### {c["entry"]} {c["name"]}']
+        elif form == 'table':
+            block = [f'| `{c["entry"]}` | {c["name"]} | |']
+        elif form == 'bullet_plain':
+            block = [f'- `{c["entry"]}` · {c["name"]}']
+        else:
+            block = [f'- **{c["entry"]} {c["name"]}**']
         if kids:
             at, prev = kids[-1][1], kids[-1][2]
         else:
@@ -928,6 +983,12 @@ def edit_companion(text, resolved, version, date, change, record_names):
             old = m.group(2)
             new = version if version_at_least(version, old) else old
             lines[i] = f'{m.group(1)}{new} ({date}){m.group(4)}' if m.group(3) is not None else f'{m.group(1)}{new}{m.group(4)}'
+            break
+        m3 = VERSION_LINE_V3.match(s)
+        if m3:
+            old = m3.group(2)
+            new = version if version_at_least(version, old) else old
+            lines[i] = f'{m3.group(1)}{new}{m3.group(3)}{date}{m3.group(5)}{m3.group(6)}'
             break
     at = next(i for i, s in enumerate(lines) if s.strip() == '**Changelog**')
     first = next((i for i in range(at + 1, len(lines)) if LOG_ITEM.match(lines[i])), None)
@@ -1035,7 +1096,7 @@ def companion_source(text, eid):
         return None
     s, e, form, _p = blocks[eid]
     if form == 'section':
-        kids = [v[0] for v in blocks.values() if v[3] == eid and v[2] in ('heading', 'item')]
+        kids = [v[0] for v in blocks.values() if v[3] == eid and v[2] in ('heading', 'item', 'table', 'bullet_plain', 'para_bold')]
         if kids:
             e = min(kids)
         while e > s + 1 and (not lines[e - 1].strip() or lines[e - 1].strip() == '---'):

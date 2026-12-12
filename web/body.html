@@ -1,28 +1,33 @@
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="brand-group">
-      <h1 class="brand-h1"><button type="button" class="brand" id="brand-home">@@TITLE@@</button></h1>
-      <span class="ver-pill">@@VERSION@@</span>
-    </div>
-    <nav class="modes" role="tablist" aria-label="Workspace views" id="modes"></nav>
-    <div class="top-tools">
-      <div class="qsearch-wrap">
-        <label class="sr" for="quick-q">Search entries, claims, domains, or IDs</label>
-        <input type="search" id="quick-q" autocomplete="off" enterkeyhint="search" placeholder="Search atlas…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="quick-res">
-        <kbd class="qkbd" aria-hidden="true">/</kbd>
-        <div class="qdrop" id="quick-res" role="listbox" aria-label="Search results" hidden></div>
+<div id="ca-main-content">
+  <header class="topbar">
+    <div class="topbar-row">
+      <div class="brand-group">
+        <h1 class="brand-h1"><button type="button" class="brand" id="brand-home">@@TITLE@@</button></h1>
+        <span class="ver-pill">@@VERSION@@</span>
       </div>
-      <button type="button" class="top-btn" id="btn-theme" title="Switch light or dark theme" aria-label="Toggle theme">Theme</button>
+      <div class="top-tools">
+        <div class="qsearch-wrap">
+          <label class="sr" for="quick-q">Search entries, claims, domains, or IDs</label>
+          <input type="search" id="quick-q" autocomplete="off" enterkeyhint="search" placeholder="Search atlas…" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="quick-res">
+          <kbd class="qkbd" aria-hidden="true">/</kbd>
+          <div class="qdrop" id="quick-res" role="listbox" aria-label="Search results" hidden></div>
+          <div class="qdrop qempty" id="quick-empty" role="status" aria-live="polite" hidden></div>
+        </div>
+        <button type="button" class="top-btn" id="btn-theme" title="Cycle theme: Auto, Light, Dark" aria-label="Theme: Auto (system)">Auto</button>
+      </div>
     </div>
+    <div class="mode-rail">
+      <nav class="modes" role="tablist" aria-label="Workspace views" id="modes"></nav>
+      <p class="intro-meta" id="intro-meta"></p>
+    </div>
+  </header>
+  <div class="intro-strip">
+    <p id="answer">@@OPENING@@</p>
   </div>
-</header>
-<div class="intro-strip">
-  <p id="answer">@@OPENING@@</p>
-  <p class="intro-meta" id="intro-meta"></p>
+  <div id="stage"></div>
 </div>
-<div id="stage"></div>
 <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
-<aside class="drawer" id="drawer" aria-labelledby="drawer-title" tabindex="-1" hidden></aside>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabindex="-1" hidden></aside>
 <div class="sr" aria-live="polite" id="live"></div>
 <noscript><p>This atlas requires JavaScript to render its interactive views.</p></noscript>
 <script type="application/json" id="ca-data">@@DATA@@</script>

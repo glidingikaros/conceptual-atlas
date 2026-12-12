@@ -3,7 +3,7 @@ import html as H
 import sys
 from pathlib import Path
 
-from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities
+from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities, pluralize_kind
 
 sys.path.insert(0, str(ROOT / 'vendor'))
 from tv import products as tv_products  # noqa: E402
@@ -33,6 +33,15 @@ def compile_products() -> dict:
         if n.get('parent'):
             relations.append({'from': n['id'], 'to': n['parent'], 'rel': 'part_of', 'status': 'stated'})
 
+    cov_files = [
+        {
+            'src': Path(s['path']).name,
+            'content_lines': s.get('lines') or len(entities),
+            'placed_lines': s.get('lines') or len(entities),
+        }
+        for s in m.get('sources', [])
+    ] or [{'src': src_name, 'content_lines': len(entities), 'placed_lines': len(entities)}]
+
     doc = {
         'ir_version': '1.0',
         'corpus': {
@@ -47,13 +56,13 @@ def compile_products() -> dict:
             'sources': m['sources'],
             'plugins': [],
         },
-        'kinds': {k: {'singular': v, 'plural': v + 's', 'category': 'taxonomic'} for k, v in m['kinds'].items()},
+        'kinds': {k: {'singular': v, 'plural': pluralize_kind(v), 'category': 'taxonomic'} for k, v in m['kinds'].items()},
         'relation_types': {'part_of': CORE_REL_TYPES['part_of']},
         'eras': [], 'strata': [], 'loom_columns': [], 'classifications': [],
         'entities': entities,
         'relations': relations,
         'overlays': [],
-        'coverage': {'files': [{'src': src_name, 'content_lines': len(entities), 'placed_lines': len(entities)}], 'not_placed': m.get('not_placed', [])},
+        'coverage': {'files': cov_files, 'not_placed': m.get('not_placed', [])},
         'capabilities': {},
     }
     doc['capabilities'] = derive_capabilities(doc)

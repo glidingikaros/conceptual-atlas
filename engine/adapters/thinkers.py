@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities
+from ..ir import CORE_REL_TYPES, ROOT, derive_capabilities, pluralize_kind
 
 sys.path.insert(0, str(ROOT / 'vendor'))
 from tv import thinkers as tv_thinkers  # noqa: E402
@@ -92,7 +92,7 @@ def compile_thinkers(path: str | None = None) -> dict:
             'sources': m['sources'],
             'plugins': [],
         },
-        'kinds': {k: {'singular': v, 'plural': v + 's', 'category': 'taxonomic'} for k, v in m['kinds'].items()},
+        'kinds': {k: {'singular': v, 'plural': pluralize_kind(v), 'category': 'taxonomic'} for k, v in m['kinds'].items()},
         'relation_types': {'part_of': CORE_REL_TYPES['part_of']},
         'eras': [], 'strata': [], 'loom_columns': [],
         'classifications': classifications,

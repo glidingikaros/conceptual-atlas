@@ -13,6 +13,7 @@ Usage:
 import argparse
 import html as H
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from .adapters.epistemic_verifier import compile_epistemic_verifier
 from .adapters.interests import compile_interests
 from .adapters.products import compile_products
 from .adapters.thinkers import compile_thinkers
-from .ir import ROOT, validate_ir
+from .ir import ROOT, audit_public_privacy, validate_ir
 from .theory_pack import compile_theory_pack
 
 KIT = Path.home() / 'projects/factory/platform/agent-scripts/workflows/plain-web/v1'
@@ -33,6 +34,8 @@ DIST_PUBLIC = DIST / 'public'
 DIST_PRIVATE = DIST / 'private'
 BUILD = ROOT / 'build'
 
+_PLACEHOLDER_RE = re.compile(r'@@(TITLE|VERSION|OPENING|DATA|APP)@@')
+
 # slug -> (compiler_fn, strict_coverage, visibility, brief, opening)
 REGISTRY = {
     'freud': (
@@ -40,13 +43,13 @@ REGISTRY = {
         True,
         'public',
         'Explore how Freudian psychoanalysis evolved from 1895 to 1930: which postulates anchored each subtheory, which clinical anomalies fractured them, and what revisions absorbed the shock.',
-        'How did Freudian psychoanalysis absorb clinical anomalies from 1895 to 1930? Scrub eras, inspect structural dependencies, and trace each claim across strata, looms, and passages.',
+        'How did Freudian psychoanalysis absorb clinical anomalies from 1895 to 1930? Scrub eras, inspect structural dependencies, and trace each claim across strata, dominator trees, looms, and passages.',
     ),
     'cognitive-feasibility': (
         lambda: compile_cognitive(rebuild_extract=True, include_private=False),
         True,
         'public',
-        'Explore the Cognitive Task-Feasibility Taxonomy & Manual v2.2: 24 skill domains, 7 tiers, interactive demand calculator, 6 profiles, 2x2 collapse triage, and axioms loom.',
+        'Explore the Cognitive Task-Feasibility Taxonomy & Manual v2.2: 24 skill domains, 7 tiers, interactive demand calculator, 5 archetype profiles, 2x2 collapse triage, and axioms loom.',
         'The taxonomy rates a task by its skill domain (24) and its tier (7, each tied to an IQ band), then shifts that demand by access rung, operation, conditions, and tools.',
     ),
     'cognitive-feasibility-private': (
@@ -60,7 +63,7 @@ REGISTRY = {
         compile_interests,
         False,
         'private',
-        'Private offline atlas of the canonical Intellectual & Scientific Interests Profile (interests.yaml v2.0) with tier filtering, see_also cross-wires, and companion provenance.',
+        'Private offline atlas of the canonical Intellectual & Scientific Interests Profile (interests.yaml) with tier filtering, see_also cross-wires, and companion provenance.',
         'Your canonical interest profile maps domains by attention tier, stable node IDs, cross-cutting through-lines, and see_also connections without modifying the live YAML files.',
     ),
     'thinkers': (
@@ -87,11 +90,19 @@ REGISTRY = {
 }
 
 
+def substitute_template(body: str, subs: dict[str, str]) -> str:
+    """Single-pass placeholder substitution so @@DATA@@ / @@APP@@ never collide with @@TOKENS@@ inside corpus text."""
+    return _PLACEHOLDER_RE.sub(lambda m: subs[m.group(1)], body)
+
+
 def assemble_js(plugins: list[str]) -> str:
     parts = [
         (WEB / 'shell.js').read_text(encoding='utf-8'),
         (WEB / 'views.js').read_text(encoding='utf-8'),
     ]
+    dom_js = WEB / 'dominator.js'
+    if dom_js.exists():
+        parts.append(dom_js.read_text(encoding='utf-8'))
     for p in plugins:
         pp = WEB / 'plugins' / f'{p}.js'
         if pp.exists():
@@ -103,17 +114,29 @@ def assemble_js(plugins: list[str]) -> str:
     return code
 
 
-def publish_one(slug: str, out_dir: Path | None = None, build_dir: Path | None = None) -> tuple[Path, Path, dict]:
+def publish_one(
+    slug: str,
+    out_dir: Path | None = None,
+    build_dir: Path | None = None,
+    doc_override: dict | None = None,
+    rebuild_hub: bool = False,
+) -> tuple[Path, Path, dict]:
     if slug not in REGISTRY:
         raise KeyError(f'Unknown corpus: {slug}. Available: {", ".join(REGISTRY)}')
     compiler, strict_cov, visibility, brief, opening = REGISTRY[slug]
-    doc = compiler()
+    doc = doc_override if doc_override is not None else compiler()
     errs = validate_ir(doc, strict_coverage=strict_cov, check_jsonschema=True)
     if errs:
         raise ValueError(f'{slug} failed IR v1 validation:\n  - ' + '\n  - '.join(errs))
 
     target_dist = Path(out_dir) if out_dir is not None else (DIST_PUBLIC if visibility == 'public' else DIST_PRIVATE)
     target_build = Path(build_dir) if build_dir is not None else BUILD
+    is_public_target = (visibility == 'public') or (target_dist.resolve() == DIST_PUBLIC.resolve())
+    if is_public_target:
+        leaks = audit_public_privacy(doc)
+        if leaks:
+            raise ValueError(f'{slug} failed Promise P4 public privacy gate:\n  - ' + '\n  - '.join(leaks))
+
     target_dist.mkdir(parents=True, exist_ok=True)
     target_build.mkdir(parents=True, exist_ok=True)
 
@@ -123,13 +146,15 @@ def publish_one(slug: str, out_dir: Path | None = None, build_dir: Path | None =
 
     data_json = json.dumps(doc, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/').replace('<!--', '<\\!--')
     js_bundle = assemble_js(doc['corpus'].get('plugins', []))
-    body = (WEB / 'body.html').read_text(encoding='utf-8')
-    body = (
-        body.replace('@@TITLE@@', H.escape(doc['corpus']['title']))
-            .replace('@@VERSION@@', H.escape(doc['corpus'].get('version') or doc['corpus']['kind']))
-            .replace('@@OPENING@@', H.escape(opening))
-            .replace('@@DATA@@', data_json)
-            .replace('@@APP@@', js_bundle)
+    body = substitute_template(
+        (WEB / 'body.html').read_text(encoding='utf-8'),
+        {
+            'TITLE': H.escape(doc['corpus']['title']),
+            'VERSION': H.escape(doc['corpus'].get('version') or doc['corpus']['kind']),
+            'OPENING': H.escape(opening),
+            'DATA': data_json,
+            'APP': js_bundle,
+        },
     )
 
     # Fresh plain-web/v1 bundle (never overwrites existing bundle dir)
@@ -155,24 +180,74 @@ def publish_one(slug: str, out_dir: Path | None = None, build_dir: Path | None =
     subprocess.run([sys.executable, '-B', str(KIT / 'build.py'), 'freeze', str(bundle), str(bundle / 'input.lock.json')], check=True, timeout=60)
     built_html = slug_build / f'index-{n:03d}.html'
     subprocess.run([sys.executable, '-B', str(KIT / 'build.py'), 'frontend', str(bundle), str(built_html)], check=True, timeout=60)
+    built_text = built_html.read_text(encoding='utf-8')
+    if '<link rel="icon"' not in built_text and '<head>' in built_text:
+        built_text = built_text.replace('<head>', '<head><link rel="icon" href="data:,">', 1)
+    if is_public_target:
+        leaks = audit_public_privacy(doc, built_text)
+        if leaks:
+            raise ValueError(f'{slug} built HTML failed Promise P4 privacy gate:\n  - ' + '\n  - '.join(leaks))
+
     out_html = target_dist / f'{slug}.html'
-    shutil.copyfile(built_html, out_html)
+    out_html.write_text(built_text, encoding='utf-8')
+    if rebuild_hub:
+        suffix = 'Public Atlases' if is_public_target else 'Private Bench Atlases'
+        rebuild_hub_for_dir(target_dist, suffix)
     return out_html, bundle, doc
+
+
+def rebuild_hub_for_dir(out_dir: Path, title_suffix: str) -> Path | None:
+    """Scan all compiled *.corpus.json + *.html pairs in out_dir and write a fresh index.html hub."""
+    out_dir = Path(out_dir)
+    if not out_dir.exists():
+        return None
+    entries: list[tuple[str, Path, dict]] = []
+    # Preserve REGISTRY order first, then any extra slugs alphabetically
+    known_order = list(REGISTRY.keys())
+    found = {}
+    for ir_file in sorted(out_dir.glob('*.corpus.json')):
+        slug = ir_file.name[:-len('.corpus.json')]
+        html_path = out_dir / f'{slug}.html'
+        if not html_path.exists():
+            continue
+        try:
+            doc = json.loads(ir_file.read_text(encoding='utf-8'))
+            found[slug] = (slug, html_path, doc)
+        except Exception:
+            continue
+    for slug in known_order:
+        if slug in found:
+            entries.append(found.pop(slug))
+    for slug in sorted(found):
+        entries.append(found[slug])
+    if not entries:
+        return None
+    return build_hub(entries, out_dir, title_suffix)
 
 
 def build_hub(built: list[tuple[str, Path, dict]], out_dir: Path, title_suffix: str = 'Public Atlases') -> Path:
     cards = []
+    total_entities = 0
+    total_relations = 0
     for slug, html_path, doc in built:
         c = doc['corpus']
-        views = ', '.join(v.replace('_', ' ') for v in doc['capabilities']['activated_views'])
-        plugins = doc['corpus'].get('plugins') or []
-        p_note = f' · plugins: {", ".join(plugins)}' if plugins else ''
+        total_entities += len(doc.get('entities') or [])
+        total_relations += len(doc.get('relations') or [])
+        views = doc.get('capabilities', {}).get('activated_views') or []
+        view_chips = ''.join(
+            f'<span class="hub-chip">{H.escape(v.replace("_", " "))}</span>'
+            for v in views[:6]
+        )
+        plugins = c.get('plugins') or []
+        p_chip = ''.join(f'<span class="hub-chip hub-chip-accent">{H.escape(p.replace("_", " "))}</span>' for p in plugins)
+        kb = html_path.stat().st_size // 1024 if html_path.exists() else 0
         cards.append(
             f'<a class="hub-card" href="./{html_path.name}">'
-            f'<div class="hub-kicker">{H.escape(c["kind"])} · v{H.escape(c.get("version") or "1.0")}</div>'
+            f'<div class="hub-kicker"><span>{H.escape(c["kind"])} · v{H.escape(c.get("version") or "1.0")}</span><span>{kb} KB</span></div>'
             f'<h2>{H.escape(c["title"])}</h2>'
             f'<p>{H.escape(c.get("subtitle") or "")}</p>'
-            f'<div class="hub-meta">{len(doc["entities"])} entries · {len(doc["relations"])} relations · views: {H.escape(views)}{H.escape(p_note)}</div>'
+            f'<div class="hub-chips">{view_chips}{p_chip}</div>'
+            f'<div class="hub-meta"><span>{len(doc["entities"])} entries · {len(doc["relations"])} relations</span><span class="hub-go" aria-hidden="true">Open →</span></div>'
             f'</a>'
         )
     hub_html = f"""<!doctype html>
@@ -180,27 +255,174 @@ def build_hub(built: list[tuple[str, Path, dict]], out_dir: Path, title_suffix: 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
 <title>Conceptual Atlas — {H.escape(title_suffix)}</title>
 <style>
-  :root {{ color-scheme: light dark; --bg: light-dark(#faf9f5, #171a20); --ink: light-dark(#1d232d, #f0f1f4); --muted: light-dark(#505967, #b8c1ce); --panel: light-dark(#ffffff, #1e2229); --line: light-dark(#cfd5df, #353d4b); --accent: light-dark(#254d86, #a9cbff); }}
+  :root {{
+    color-scheme: light dark;
+    --bg: light-dark(#f8f7f3, #131211);
+    --surface: light-dark(#ffffff, #1b1a18);
+    --surface-2: light-dark(#f1efe8, #23211e);
+    --ink: light-dark(#181715, #f1efe9);
+    --muted: light-dark(#5b564d, #a8a298);
+    --line: light-dark(#dedad0, #2f2c28);
+    --line-2: light-dark(#c8c2b4, #45403a);
+    --accent: light-dark(#1d4ed8, #8ab4ff);
+    --accent-soft: light-dark(#edf2fc, #1a243b);
+    --carmine: light-dark(#9e2a22, #ff8f87);
+    --serif: Charter, 'Bitstream Charter', 'Iowan Old Style', Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }}
   * {{ box-sizing: border-box; }}
-  body {{ margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; padding: 2rem 1rem 3rem; }}
-  main {{ max-width: 62rem; margin: 0 auto; }}
-  h1 {{ margin: 0 0 .4rem; font-size: clamp(1.8rem, 1.4rem + 1.5vw, 2.5rem); letter-spacing: -.02em; }}
-  .lead {{ color: var(--muted); max-width: 62ch; margin: 0 0 1.6rem; }}
-  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1rem; }}
-  .hub-card {{ display: flex; flex-direction: column; gap: .45rem; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: 1.1rem 1.2rem; transition: border-color 140ms; }}
-  .hub-card:hover {{ border-color: var(--accent); }}
-  .hub-kicker {{ font: 600 .75rem/1.2 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }}
-  .hub-card h2 {{ margin: 0; font-size: 1.15rem; line-height: 1.25; }}
-  .hub-card p {{ margin: 0; font-size: .92rem; color: var(--muted); }}
-  .hub-meta {{ margin-top: auto; padding-top: .6rem; border-top: 1px solid var(--line); font: 500 .78rem/1.35 ui-monospace, monospace; color: var(--muted); }}
+  body {{
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 16px/1.55 var(--sans);
+    padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 3vw, 2rem) 4rem;
+    -webkit-font-smoothing: antialiased;
+  }}
+  main {{ max-width: 68rem; margin: 0 auto; }}
+  .hub-head {{
+    padding-bottom: 1.4rem;
+    margin-bottom: 1.8rem;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1rem;
+  }}
+  .hub-eyebrow {{
+    font: 600 .74rem/1 var(--mono);
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    color: var(--carmine);
+    margin-bottom: .45rem;
+  }}
+  h1 {{
+    margin: 0 0 .45rem;
+    font: 600 clamp(1.85rem, 1.35rem + 1.8vw, 2.65rem)/1.12 var(--serif);
+    letter-spacing: -.015em;
+  }}
+  .lead {{
+    color: var(--muted);
+    max-width: 60ch;
+    margin: 0;
+    font-size: .96rem;
+  }}
+  .hub-stats {{
+    display: flex;
+    gap: .5rem;
+    flex-wrap: wrap;
+    font: 500 .78rem/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }}
+  .hub-stat {{
+    padding: .4rem .68rem;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }}
+  .grid {{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1.05rem;
+  }}
+  .hub-card {{
+    display: flex;
+    flex-direction: column;
+    gap: .55rem;
+    text-decoration: none;
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 1.2rem 1.3rem 1.05rem;
+    transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+  }}
+  .hub-card:hover {{
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--ink) 7%, transparent);
+  }}
+  .hub-card:focus-visible {{
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }}
+  .hub-kicker {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    font: 600 .73rem/1.2 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }}
+  .hub-card h2 {{
+    margin: 0;
+    font: 600 1.2rem/1.24 var(--serif);
+    letter-spacing: -.01em;
+    color: var(--ink);
+  }}
+  .hub-card p {{
+    margin: 0;
+    font-size: .9rem;
+    line-height: 1.5;
+    color: var(--muted);
+  }}
+  .hub-chips {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    margin-top: .25rem;
+  }}
+  .hub-chip {{
+    font: 500 .72rem/1.2 var(--mono);
+    padding: .18rem .46rem;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }}
+  .hub-chip-accent {{
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  }}
+  .hub-meta {{
+    margin-top: auto;
+    padding-top: .7rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    font: 500 .76rem/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }}
+  .hub-go {{ color: var(--accent); font-weight: 600; }}
 </style>
 </head>
 <body>
 <main>
-  <h1>Conceptual Atlas — {H.escape(title_suffix)}</h1>
-  <p class="lead">Standalone offline interactive atlases compiled from Canonical IR v1 via <code>plain-web/v1</code>.</p>
+  <header class="hub-head">
+    <div>
+      <div class="hub-eyebrow">Conceptual Atlas · Canonical IR v1</div>
+      <h1>{H.escape(title_suffix)}</h1>
+      <p class="lead">Standalone offline interactive atlases compiled from Canonical IR v1 via <code>plain-web/v1</code> — zero runtime dependencies, zero network calls.</p>
+    </div>
+    <div class="hub-stats">
+      <span class="hub-stat">{len(built)} atlases</span>
+      <span class="hub-stat">{total_entities} entries</span>
+      <span class="hub-stat">{total_relations} relations</span>
+    </div>
+  </header>
   <div class="grid">{''.join(cards)}</div>
 </main>
 </body>
@@ -224,19 +446,21 @@ def main():
     else:
         targets = [args.target]
 
-    by_vis: dict[str, list[tuple[str, Path, dict]]] = {'public': [], 'private': []}
+    touched_vis: set[str] = set()
     for slug in targets:
         out_html, bundle, doc = publish_one(slug)
         vis = REGISTRY[slug][2]
+        touched_vis.add(vis)
         kb = out_html.stat().st_size // 1024
         print(f'{slug:<28} [{vis:<7}] -> {out_html.relative_to(ROOT)} ({kb:>3} KB, {bundle.name}, {len(doc["entities"])} entries, {len(doc["relations"])} rels)')
-        by_vis[vis].append((slug, out_html, doc))
-    if len(by_vis['public']) > 1:
-        hub = build_hub(by_vis['public'], DIST_PUBLIC, 'Public Atlases')
-        print(f'hub                          [public ] -> {hub.relative_to(ROOT)}')
-    if len(by_vis['private']) > 1:
-        hub = build_hub(by_vis['private'], DIST_PRIVATE, 'Private Bench Atlases')
-        print(f'hub                          [private] -> {hub.relative_to(ROOT)}')
+    if 'public' in touched_vis:
+        hub = rebuild_hub_for_dir(DIST_PUBLIC, 'Public Atlases')
+        if hub:
+            print(f'hub                          [public ] -> {hub.relative_to(ROOT)}')
+    if 'private' in touched_vis:
+        hub = rebuild_hub_for_dir(DIST_PRIVATE, 'Private Bench Atlases')
+        if hub:
+            print(f'hub                          [private] -> {hub.relative_to(ROOT)}')
 
 
 if __name__ == '__main__':

@@ -7,7 +7,53 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / 'schema' / 'ir-v1.schema.json'
-PAGE_LOCATOR_RE = re.compile(r'\b(pp?\.\s*\d+|§\s*\d+|ch\.\s*\d+|sec\.\s*\d+|L\d+|:\d+)\b', re.IGNORECASE)
+PAGE_LOCATOR_RE = re.compile(r'(?:\b(?:pp?\.\s*\d+|ch\.\s*\d+|sec\.\s*\d+|L\d+)\b|§\s*\d+|:\d+\b)', re.IGNORECASE)
+PERSONAL_PATH_RE = re.compile(r'(?:/Users/|/home/|C:\\\\Users\\\\|\.t3/scratch/)')
+
+_IRREGULAR_PLURALS = {
+    'phenomenon': 'phenomena',
+    'criterion': 'criteria',
+    'thesis': 'theses',
+    'hypothesis': 'hypotheses',
+    'analysis': 'analyses',
+    'axis': 'axes',
+    'index': 'indices',
+    'part of the answer': 'parts of the answer',
+}
+
+
+def pluralize_kind(singular: str) -> str:
+    """Return a clean English plural for an entity kind label (preserving capitalization)."""
+    s = (singular or '').strip()
+    if not s:
+        return ''
+    lo = s.lower()
+    if lo in _IRREGULAR_PLURALS:
+        p = _IRREGULAR_PLURALS[lo]
+        return p[0].upper() + p[1:] if s[0].isupper() else p
+    words = s.split(' ')
+    last = words[-1]
+    llo = last.lower()
+    if llo in _IRREGULAR_PLURALS:
+        rep = _IRREGULAR_PLURALS[llo]
+        words[-1] = rep[0].upper() + rep[1:] if last[0].isupper() else rep
+        return ' '.join(words)
+    if len(last) > 1 and llo.endswith('y') and llo[-2] not in 'aeiou':
+        words[-1] = last[:-1] + 'ies'
+    elif llo.endswith(('s', 'x', 'z', 'ch', 'sh')):
+        words[-1] = last + 'es'
+    else:
+        words[-1] = last + 's'
+    return ' '.join(words)
+
+
+def repo_rel_path(path: Path | str) -> str:
+    """Serialize repo-internal paths relative to ROOT so public exports never leak local usernames."""
+    p = Path(path).resolve()
+    try:
+        return p.relative_to(ROOT).as_posix()
+    except ValueError:
+        return p.name
 
 CORE_REL_TYPES = {
     'part_of':       {'group': 'taxonomic',   'out_label': 'Part of',          'in_label': 'Contains',             'load_bearing': False},
@@ -43,30 +89,68 @@ def sha256_file(path: Path) -> str:
 def derive_capabilities(doc: dict) -> dict:
     """Deterministically derive which UI views and delivery modes activate for a corpus."""
     views = []
+    rel_types = doc.get('relation_types') or {}
+    rels = doc.get('relations') or []
     if doc.get('strata'):
         views.append('stratified_atlas')
+    epistemic_edge_count = sum(
+        1 for r in rels
+        if rel_types.get(r['rel'], {}).get('group') in ('inferential', 'evidential', 'dialectical')
+    )
+    if epistemic_edge_count >= 4:
+        views.append('dominator_map')
     has_parent = any(e.get('parent') for e in doc['entities'])
-    if has_parent and not doc.get('strata'):
+    has_part_of = any(r['rel'] == 'part_of' for r in rels)
+    has_plugins = bool((doc.get('corpus') or {}).get('plugins'))
+    if (has_parent or (has_part_of and not has_plugins)) and not doc.get('strata'):
         views.append('domain_map')
     if len(doc.get('classifications', [])) > 1:
         views.append('multi_dimension')
-    if doc.get('loom_columns') or any(
-        doc['relation_types'].get(r['rel'], {}).get('group') in ('inferential', 'dialectical')
-        for r in doc['relations']
-    ):
+    if len(doc.get('loom_columns') or []) >= 2:
         views.append('argumentative_loom')
     if any(
         f.get('format') in ('markdown', 'html') and len(f.get('content', '')) > 40
         for e in doc['entities'] for f in e.get('facets', [])
     ):
         views.append('bifocal_studio')
-    if has_parent or any(r['rel'] == 'part_of' for r in doc['relations']):
+    if has_parent or has_part_of:
         views.append('outline')
     views.append('archive')
     modes = ['static_html']
     if doc['corpus'].get('editable'):
         modes.append('local_workbench')
     return {'activated_views': views, 'delivery_modes': modes}
+
+
+def audit_public_privacy(doc: dict, html_text: str | None = None) -> list[str]:
+    """Enforce Promise P4: public corpora & static HTML must never leak personal entities, overlays, or local paths."""
+    leaks: list[str] = []
+    for ov in doc.get('overlays') or []:
+        if 'personal' in (ov.get('id') or '').lower() or 'personal_leverage' in (ov.get('source') or '').lower():
+            leaks.append(f"Private overlay '{ov.get('id')}' present in public build")
+    for e in doc.get('entities') or []:
+        data = e.get('data') or {}
+        if data.get('is_personal') or e.get('id') == 'prof-6':
+            leaks.append(f"Personal entity '{e.get('id')}' present in public build")
+        for f in e.get('facets') or []:
+            if 'personal_leverage' in (f.get('src') or '').lower():
+                leaks.append(f"Personal facet '{f.get('src')}' present on entity '{e.get('id')}'")
+    raw_ir = json.dumps(doc, ensure_ascii=False)
+    m = PERSONAL_PATH_RE.search(raw_ir)
+    if m:
+        leaks.append(f"Local machine path pattern '{m.group(0)}' leaked in public IR JSON")
+    if html_text is not None:
+        m2 = PERSONAL_PATH_RE.search(html_text)
+        if m2:
+            leaks.append(f"Local machine path pattern '{m2.group(0)}' leaked in public HTML")
+        for needle, label in (
+            ('"id":"personal-leverage-v2"', "Private overlay 'personal-leverage-v2'"),
+            ('"id":"prof-6"', "Personal entity 'prof-6'"),
+            ('"is_personal":true', "Personal entity flag 'is_personal:true'"),
+        ):
+            if needle in html_text:
+                leaks.append(f"{label} leaked in public HTML")
+    return leaks
 
 
 def validate_ir(doc: dict, strict_coverage: bool = False, check_jsonschema: bool = False) -> list:
@@ -81,9 +165,24 @@ def validate_ir(doc: dict, strict_coverage: bool = False, check_jsonschema: bool
         dups = [k for k, v in Counter(ids).items() if v > 1]
         errors.append(f'Duplicate entity IDs: {dups}')
     id_set = set(ids)
+    stratum_ids = {s['id'] for s in doc.get('strata', [])}
+    loom_ids = {c['id'] for c in doc.get('loom_columns', [])}
+    cls_ids = {c['id'] for c in doc.get('classifications', [])}
+    kinds_map = doc.get('kinds') or {}
     for e in doc.get('entities', []):
+        if kinds_map and e['kind'] not in kinds_map:
+            errors.append(f"Entity {e['id']} kind '{e['kind']}' missing from kinds")
         if e.get('parent') and e['parent'] not in id_set:
             errors.append(f"Entity {e['id']} parent '{e['parent']}' not found")
+        if e.get('subtheory') and e['subtheory'] not in id_set:
+            errors.append(f"Entity {e['id']} subtheory '{e['subtheory']}' not found")
+        if e.get('stratum') and stratum_ids and e['stratum'] not in stratum_ids:
+            errors.append(f"Entity {e['id']} stratum '{e['stratum']}' not found")
+        if e.get('loom_col') and loom_ids and e['loom_col'] not in loom_ids:
+            errors.append(f"Entity {e['id']} loom_col '{e['loom_col']}' not found")
+        for cid in e.get('classifications', []):
+            if cls_ids and cid not in cls_ids:
+                errors.append(f"Entity {e['id']} classification '{cid}' not found")
         for f in e.get('facets', []):
             for ref in f.get('refs', []):
                 if ref not in id_set:
@@ -98,6 +197,8 @@ def validate_ir(doc: dict, strict_coverage: bool = False, check_jsonschema: bool
             errors.append(f"Relation type '{r['rel']}' missing from relation_types")
     if strict_coverage:
         cov = doc.get('coverage', {})
+        if not cov.get('files'):
+            errors.append('P3 coverage.files must be non-empty under strict_coverage')
         for cf in cov.get('files', []):
             if cf['placed_lines'] != cf['content_lines']:
                 errors.append(f"P3 coverage gap in {cf['src']}: {cf['placed_lines']}/{cf['content_lines']}")
@@ -161,9 +262,10 @@ def lint_theory_pack(doc: dict) -> list[dict]:
                           'message': f"{ea['id']} ({ya}) {r['rel']} later entity {eb['id']} ({yb})"})
         sup_b = (eb.get('era') or {}).get('superseded_at')
         if rel_types.get(r['rel'], {}).get('load_bearing') and sup_b:
-            if ya and ya >= sup_b:
+            check_yr = re_yr if re_yr is not None else ya
+            if check_yr and check_yr >= sup_b:
                 lints.append({'code': 'superseded_dependency', 'severity': 'warn', 'entity': ea['id'],
-                              'message': f"{ea['id']} ({ya}) has load-bearing {r['rel']} into {eb['id']} (superseded {sup_b})"})
+                              'message': f"{ea['id']} ({check_yr}) has load-bearing {r['rel']} into {eb['id']} (superseded {sup_b})"})
 
     # 2. Prose [[refs]] without backing relations & role/citation checks
     for e in doc.get('entities', []):

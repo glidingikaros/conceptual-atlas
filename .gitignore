@@ -5,4 +5,6 @@ build/
 dist/private/
 .hypothesis/
 .t3/
+.agent/
 corpora/cognitive-feasibility/visualiser/taxonomy.json
+corpora/cognitive-feasibility/visualiser/src/personal_leverage.json

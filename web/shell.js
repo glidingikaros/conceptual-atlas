@@ -1,4 +1,4 @@
-/* Conceptual Atlas — Unified Shell (IR index, modes, URL deep-linking, / combobox search, slide-over drawer, plugin hooks) */
+/* Conceptual Atlas — Unified Shell (IR index, modes, URL deep-linking, / combobox search, accessible modal drawer, plugin hooks) */
 (() => {
 'use strict';
 
@@ -72,12 +72,31 @@ function ico(name) {
   return s;
 }
 
-const strip = (h) => { const d = document.createElement('div'); d.innerHTML = h || ''; return d.textContent.trim(); };
+// Safe tag/entity text stripper — never assigns untrusted markup to innerHTML
+const _ENTITY_MAP = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", '#x27': "'", nbsp: ' ' };
+const strip = (h) => String(h || '')
+  .replace(/<[^>]*>/g, ' ')
+  .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, k) => {
+    const lo = k.toLowerCase();
+    if (_ENTITY_MAP[lo]) return _ENTITY_MAP[lo];
+    if (lo.startsWith('#x')) return String.fromCodePoint(parseInt(lo.slice(2), 16) || 32);
+    if (lo.startsWith('#')) return String.fromCodePoint(parseInt(lo.slice(1), 10) || 32);
+    return ' ';
+  })
+  .replace(/\s+/g, ' ')
+  .trim();
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 const ent = (id) => E.get(id);
-const relMeta = (rel) => D.relation_types[rel] || { group: 'associative', out_label: rel, in_label: `From (${rel})`, load_bearing: false };
+const relMeta = (rel) => (D.relation_types && D.relation_types[rel]) || { group: 'associative', out_label: rel, in_label: `From (${rel})`, load_bearing: false };
 const kindLabel = (k) => (D.kinds && D.kinds[k] && D.kinds[k].singular) || k;
-const kindPlural = (k) => (D.kinds && D.kinds[k] && D.kinds[k].plural) || (kindLabel(k) + 's');
+function pluralizeWord(s) {
+  if (!s) return '';
+  if (/[^aeiou]y$/i.test(s)) return s.slice(0, -1) + 'ies';
+  if (/(s|x|z|ch|sh)$/i.test(s)) return s + 'es';
+  return s + 's';
+}
+const kindPlural = (k) => (D.kinds && D.kinds[k] && D.kinds[k].plural) || pluralizeWord(kindLabel(k));
 const displayTitle = (e) => !e ? '' : (e.code && !e.title.startsWith(e.code) ? `${e.code} · ${e.title}` : e.title);
 const roleClass = (r) => {
   if (!r) return '';
@@ -95,7 +114,43 @@ const TEXT = new Map(D.entities.map((e) => [
   `${e.id} ${e.code || ''} ${e.title} ${e.subtitle || ''} ${e.citation || ''} ${(e.facets || []).map((f) => strip(f.content)).join(' ')}`.toLowerCase(),
 ]));
 
+function announce(msg) {
+  const lv = $('#live');
+  if (!lv || !msg) return;
+  lv.textContent = '';
+  requestAnimationFrame(() => { lv.textContent = msg; });
+}
+
+function renderFacetContent(f) {
+  if (!f) return el('div', { class: 'r-prose' });
+  if (f.format === 'html') return el('div', { class: 'r-prose', html: f.content || '' });
+  return el('div', { class: 'r-prose' }, el('pre', { text: String(f.content || '') }));
+}
+
+function wireProse(container, onRef) {
+  for (const btn of $$('.ref-chip', container)) {
+    btn.addEventListener('click', () => {
+      const tid = btn.dataset.ref;
+      if (tid && onRef) onRef(tid);
+    });
+  }
+  for (const a of $$('a[data-fn], a[href^="#fn-"]', container)) {
+    a.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      const fnKey = a.getAttribute('data-fn') || (a.getAttribute('href') || '').replace(/^#fn-/, '');
+      const tgt = container.querySelector(`[data-fn-id="${CSS.escape(fnKey)}"]`)
+        || container.querySelector(`#fn-${CSS.escape(fnKey)}`);
+      if (tgt) {
+        tgt.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        tgt.classList.add('fn-flash');
+        setTimeout(() => tgt.classList.remove('fn-flash'), 1200);
+      }
+    });
+  }
+}
+
 function appendWithMore(container, items, cap, renderItem) {
+  const isList = container.tagName === 'UL' || container.tagName === 'OL';
   const shown = items.slice(0, cap);
   for (const item of shown) {
     const node = renderItem(item);
@@ -106,14 +161,15 @@ function appendWithMore(container, items, cap, renderItem) {
     const btn = el('button', {
       type: 'button', class: 'chipb more-btn',
       onclick: () => {
-        btn.remove();
+        holder.remove();
         for (const item of items.slice(cap)) {
           const node = renderItem(item);
           if (node) container.append(node);
         }
       },
     }, `+${rest} more (show all ${items.length})`);
-    container.append(btn);
+    const holder = isList ? el('li', { style: { listStyle: 'none', marginTop: '.3rem' } }, btn) : btn;
+    container.append(holder);
   }
   return container;
 }
@@ -121,7 +177,7 @@ function appendWithMore(container, items, cap, renderItem) {
 const CA = {
   D, E, OUT, IN, KIDS, TEXT,
   $, $$, el, sv, ico, strip, plural, ent, relMeta, kindLabel, kindPlural, displayTitle, roleClass, roleLabel,
-  appendWithMore,
+  announce, renderFacetContent, wireProse, appendWithMore,
   views: {},
   plugins: [],
   drawerEnhancers: [],
@@ -136,6 +192,7 @@ const CA = {
   wireTablist(container, getIds, getCur, onPick) {
     container.addEventListener('keydown', (ev) => {
       const ids = getIds();
+      if (!ids.length) return;
       let i = ids.indexOf(getCur());
       if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') i = (i + 1) % ids.length;
       else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') i = (i - 1 + ids.length) % ids.length;
@@ -158,12 +215,17 @@ function parseHash() {
   const raw = location.hash.slice(1).trim();
   if (!raw) return {};
   if (!raw.includes('=')) {
-    return E.has(raw) ? { node: raw, drawer: '1' } : {};
+    let key = raw;
+    try { key = decodeURIComponent(raw); } catch { /* ignore malformed escape */ }
+    return E.has(key) ? { node: key, drawer: '1' } : {};
   }
   const out = {};
   for (const part of raw.split('&')) {
-    const [k, v] = part.split('=');
-    if (k && v != null) out[decodeURIComponent(k)] = decodeURIComponent(v);
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    try {
+      out[decodeURIComponent(part.slice(0, eq))] = decodeURIComponent(part.slice(eq + 1));
+    } catch { /* ignore malformed escape */ }
   }
   return out;
 }
@@ -214,17 +276,30 @@ function openEntity(id) {
   openDrawer(id, { push: true });
 }
 
+let drawerCloseTimer = null;
+let lastFocusedBeforeDrawer = null;
+
 function openDrawer(id, opts = {}) {
   const e = E.get(id);
   if (!e) return;
+  const wasClosed = !CA.state.drawerId;
+  if (wasClosed && document.activeElement && !$('#drawer').contains(document.activeElement)) {
+    lastFocusedBeforeDrawer = document.activeElement;
+  }
+  clearTimeout(drawerCloseTimer);
   CA.state.drawerId = id;
   if (!opts.silent) syncUrl(Boolean(opts.push));
   const dr = $('#drawer');
   const bd = $('#drawer-backdrop');
+  const mainContent = $('#ca-main-content');
   dr.innerHTML = '';
+  dr.scrollTop = 0;
 
-  const tags = [el('span', { class: 'tag', text: kindLabel(e.kind) })];
-  if (e.epistemic_role) tags.push(el('span', { class: `tag ${roleClass(e.epistemic_role)}`, text: roleLabel(e.epistemic_role) }));
+  const kLab = kindLabel(e.kind);
+  const tags = [el('span', { class: 'tag', text: kLab })];
+  if (e.epistemic_role && roleLabel(e.epistemic_role).toLowerCase() !== kLab.toLowerCase()) {
+    tags.push(el('span', { class: `tag ${roleClass(e.epistemic_role)}`, text: roleLabel(e.epistemic_role) }));
+  }
   if (e.era && e.era.introduced) {
     const eraTxt = e.era.superseded_at ? `${e.era.introduced} → superseded ${e.era.superseded_at}` :
       (e.era.revised && e.era.revised.length ? `${e.era.introduced} (rev. ${e.era.revised.join(', ')})` : String(e.era.introduced));
@@ -235,8 +310,8 @@ function openDrawer(id, opts = {}) {
     el('div', { class: 'd-top' },
       el('div', {},
         el('div', { class: 'chips', style: { marginBottom: '.4rem' } }, ...tags),
-        el('h2', { id: 'drawer-title', style: { margin: '0', fontSize: '1.25rem', lineHeight: '1.22' }, text: displayTitle(e) }),
-        e.citation ? el('p', { class: 'cap', style: { margin: '.25rem 0 0', fontFamily: 'var(--mono)' }, text: e.citation }) : null),
+        el('h2', { id: 'drawer-title', class: 'd-title', text: displayTitle(e) }),
+        e.citation ? el('p', { class: 'cap', style: { margin: '.28rem 0 0', fontFamily: 'var(--mono)' }, text: e.citation }) : null),
       el('button', { type: 'button', class: 'd-close', 'aria-label': 'Close inspector', onclick: () => closeDrawer() }, ico('close'))),
   );
 
@@ -251,9 +326,12 @@ function openDrawer(id, opts = {}) {
   if (CA.modes.some((m) => m.id === 'stratified_atlas')) {
     jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer({ silent: true }); CA.focusInAtlas && CA.focusInAtlas(e.id); } }, 'Focus on Atlas ', ico('arrow-right')));
   }
+  if (CA.modes.some((m) => m.id === 'dominator_map') && CA.canFocusInDominator && CA.canFocusInDominator(e.id)) {
+    jumps.push(el('button', { type: 'button', class: 'chipb', onclick: () => { closeDrawer({ silent: true }); CA.focusInDominator(e.id, { push: true }); } }, 'Dominator Map ', ico('arrow-right')));
+  }
   if (jumps.length) dr.append(el('div', { class: 'chips', style: { marginBottom: '.75rem' } }, ...jumps));
 
-  // Plugin enhancers
+  // Plugin & Workbench enhancers
   for (const fn of CA.drawerEnhancers) {
     const node = fn(e);
     if (node) dr.append(node);
@@ -263,12 +341,12 @@ function openDrawer(id, opts = {}) {
   if (e.facets && e.facets.length) {
     const sec = el('div', { class: 'd-sec' }, el('h3', { text: `Notes & sources (${e.facets.length})` }));
     e.facets.forEach((f, idx) => {
+      const contentEl = renderFacetContent(f);
+      contentEl.style.marginTop = '.55rem';
       const box = el('details', { class: 'facet-box', open: idx === 0 },
         el('summary', { text: `${f.src} · ${f.where}` }),
-        el('div', { class: 'r-prose', style: { marginTop: '.55rem' }, html: f.format === 'html' ? f.content : `<pre>${f.content}</pre>` }));
-      for (const btn of $$('.ref-chip', box)) {
-        btn.addEventListener('click', () => openDrawer(btn.dataset.ref, { push: true }));
-      }
+        contentEl);
+      wireProse(box, (refId) => openDrawer(refId, { push: true }));
       sec.append(box);
     });
     dr.append(sec);
@@ -291,7 +369,7 @@ function openDrawer(id, opts = {}) {
       appendWithMore(chips, ids, 24, (tid) =>
         el('button', { type: 'button', class: 'chipb', onclick: () => openDrawer(tid, { push: true }) }, displayTitle(ent(tid))));
       sec.append(
-        el('div', { class: 'cap', style: { marginTop: '.45rem', marginBottom: '.25rem', fontWeight: '600' }, text: `${label} (${ids.length})` }),
+        el('div', { class: 'cap', style: { marginTop: '.48rem', marginBottom: '.25rem', fontWeight: '600' }, text: `${label} (${ids.length})` }),
         chips,
       );
     }
@@ -300,9 +378,11 @@ function openDrawer(id, opts = {}) {
 
   bd.hidden = false;
   dr.hidden = false;
+  if (mainContent) mainContent.inert = true;
   document.documentElement.classList.add('drawer-open');
   requestAnimationFrame(() => dr.classList.add('is-open'));
   dr.focus();
+  announce(`Opened inspector for ${displayTitle(e)}`);
 }
 
 function closeDrawer(opts = {}) {
@@ -311,9 +391,21 @@ function closeDrawer(opts = {}) {
   if (!opts.silent) syncUrl(false);
   const dr = $('#drawer');
   const bd = $('#drawer-backdrop');
+  const mainContent = $('#ca-main-content');
   dr.classList.remove('is-open');
   document.documentElement.classList.remove('drawer-open');
-  setTimeout(() => { if (!CA.state.drawerId) { dr.hidden = true; bd.hidden = true; } }, 220);
+  if (mainContent) mainContent.inert = false;
+  clearTimeout(drawerCloseTimer);
+  drawerCloseTimer = setTimeout(() => {
+    if (!CA.state.drawerId) {
+      dr.hidden = true;
+      bd.hidden = true;
+    }
+  }, 250);
+  if (lastFocusedBeforeDrawer && document.contains(lastFocusedBeforeDrawer)) {
+    try { lastFocusedBeforeDrawer.focus({ preventScroll: true }); } catch { /* ignore */ }
+  }
+  lastFocusedBeforeDrawer = null;
 }
 
 function applyHashState() {
@@ -321,6 +413,8 @@ function applyHashState() {
   if (h.era && CA.setAtlasEra) CA.setAtlasEra(parseInt(h.era, 10), { silent: true });
   if (h.view && CA.modes.some((m) => m.id === h.view)) {
     showMode(h.view, { silent: true });
+  } else if (!location.hash && CA.modes[0]) {
+    showMode(CA.modes[0].id, { silent: true });
   }
   if (h.node && E.has(h.node)) {
     if (h.drawer === '1') {
@@ -334,6 +428,8 @@ function applyHashState() {
         CA.focusInLoom(h.node, { silent: true });
       } else if (CA.state.mode === 'stratified_atlas' && CA.focusInAtlas) {
         CA.focusInAtlas(h.node, { silent: true });
+      } else if (CA.state.mode === 'dominator_map' && CA.focusInDominator) {
+        CA.focusInDominator(h.node, { silent: true });
       }
     }
   } else if (!h.drawer) {
@@ -342,17 +438,30 @@ function applyHashState() {
 }
 
 function initSearch() {
-  const qwrap = $('.qsearch-wrap'), qin = $('#quick-q'), qdrop = $('#quick-res');
+  const qwrap = $('.qsearch-wrap'), qin = $('#quick-q'), qdrop = $('#quick-res'), qempty = $('#quick-empty');
   let hits = [], idx = -1;
 
   const setIdx = (n) => {
     idx = n;
-    $$('.qitem', qdrop).forEach((b, i) => {
-      b.classList.toggle('is-active', i === n);
-      b.setAttribute('aria-selected', String(i === n));
+    const opts = $$('.qitem', qdrop);
+    opts.forEach((b, i) => {
+      const on = i === n;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+      if (on) {
+        qin.setAttribute('aria-activedescendant', b.id);
+        b.scrollIntoView({ block: 'nearest' });
+      }
     });
+    if (n < 0 || !opts.length) qin.removeAttribute('aria-activedescendant');
   };
-  const close = () => { qdrop.hidden = true; qin.setAttribute('aria-expanded', 'false'); idx = -1; };
+  const close = () => {
+    qdrop.hidden = true;
+    if (qempty) qempty.hidden = true;
+    qin.setAttribute('aria-expanded', 'false');
+    qin.removeAttribute('aria-activedescendant');
+    idx = -1;
+  };
   const pick = (e) => { close(); qin.value = ''; qwrap.classList.remove('has-val'); openEntity(e.id); };
 
   const renderDrop = () => {
@@ -370,19 +479,24 @@ function initSearch() {
       .slice(0, 14);
     qdrop.innerHTML = '';
     if (!hits.length) {
-      qdrop.append(el('div', { class: 'cap', style: { padding: '.5rem .6rem' }, text: `No matches for “${raw}”` }));
+      qdrop.hidden = true;
+      if (qempty) {
+        qempty.textContent = `No matches for “${raw}”`;
+        qempty.hidden = false;
+      }
       setIdx(-1);
     } else {
+      if (qempty) qempty.hidden = true;
       hits.forEach((h, i) => {
         qdrop.append(el('button', {
-          type: 'button', class: 'qitem', role: 'option', 'aria-selected': String(i === 0),
+          type: 'button', class: 'qitem', role: 'option', id: `qopt-${i}`, 'aria-selected': String(i === 0),
           onclick: () => pick(h),
         }, el('span', { text: displayTitle(h) }), el('span', { class: 'qk', text: kindLabel(h.kind) })));
       });
+      qdrop.hidden = false;
       setIdx(0);
     }
-    qdrop.hidden = false;
-    qin.setAttribute('aria-expanded', 'true');
+    qin.setAttribute('aria-expanded', String(hits.length > 0));
   };
 
   qin.addEventListener('input', renderDrop);
@@ -395,25 +509,42 @@ function initSearch() {
   });
   document.addEventListener('click', (ev) => { if (!ev.target.closest('.qsearch-wrap')) close(); });
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') { close(); closeDrawer(); }
-    if (ev.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
-      ev.preventDefault(); qin.focus(); qin.select();
+    if (ev.key === 'Escape') { close(); closeDrawer(); return; }
+    if (ev.key === '/' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      const ae = document.activeElement;
+      if (CA.state.drawerId || document.querySelector('dialog[open]')) return;
+      if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return;
+      ev.preventDefault();
+      qin.focus();
+      qin.select();
     }
   });
 }
 
 function initTheme() {
   const btn = $('#btn-theme');
+  const order = ['system', 'light', 'dark'];
+  const labels = { system: ['Auto', 'Theme: Auto (follows system)'], light: ['Light', 'Theme: Light'], dark: ['Dark', 'Theme: Dark'] };
+  const readStored = () => {
+    try { const v = localStorage.getItem('ca-theme'); return order.includes(v) ? v : 'system'; } catch { return 'system'; }
+  };
+  const writeStored = (v) => {
+    try { if (v === 'system') localStorage.removeItem('ca-theme'); else localStorage.setItem('ca-theme', v); } catch { /* ignore */ }
+  };
+  let cur = readStored();
   const apply = (mode) => {
+    cur = mode;
     if (mode === 'light' || mode === 'dark') document.documentElement.setAttribute('data-theme', mode);
     else document.documentElement.removeAttribute('data-theme');
-    btn.textContent = mode === 'dark' ? 'Dark' : mode === 'light' ? 'Light' : 'Theme';
+    const [txt, aria] = labels[mode] || labels.system;
+    btn.textContent = txt;
+    btn.setAttribute('aria-label', aria);
   };
-  let cur = '';
+  apply(cur);
   btn.addEventListener('click', () => {
-    const isDark = cur === 'dark' || (!cur && matchMedia('(prefers-color-scheme: dark)').matches);
-    cur = isDark ? 'light' : 'dark';
-    apply(cur);
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    writeStored(next);
+    apply(next);
   });
 }
 
@@ -426,7 +557,6 @@ CA.syncUrl = syncUrl;
 window.CA = CA;
 
 window.__CA_BOOT__ = function boot() {
-  // Clean reader-facing metadata (keep P3 coverage audit inside Archive)
   const metaParts = [plural(D.entities.length, 'entry', 'entries'), plural(D.relations.length, 'relation')];
   if (D.eras && D.eras.length) {
     const yrs = D.eras.map((e) => e.year).sort((a, b) => a - b);
@@ -435,13 +565,14 @@ window.__CA_BOOT__ = function boot() {
   $('#intro-meta').textContent = metaParts.join(' · ');
 
   // Collect active workspace modes (views + plugins)
-  const viewOrder = ['stratified_atlas', 'domain_map', 'multi_dimension', 'argumentative_loom', 'bifocal_studio', 'outline'];
+  const viewOrder = ['stratified_atlas', 'dominator_map', 'domain_map', 'multi_dimension', 'argumentative_loom', 'bifocal_studio', 'outline'];
   const activeSet = new Set(D.capabilities.activated_views || []);
   const modes = [];
 
   for (const vid of viewOrder) {
     if (activeSet.has(vid) && CA.views[vid]) {
-      modes.push(CA.views[vid]());
+      const built = CA.views[vid]();
+      if (built) modes.push(built);
     }
   }
   for (const plugin of CA.plugins) {
@@ -452,8 +583,11 @@ window.__CA_BOOT__ = function boot() {
   if (CA.views.archive) modes.push(CA.views.archive());
 
   if ((D.corpus.plugins || []).includes('cognitive')) {
-    const idx = modes.findIndex((m) => m.id === 'bifocal_studio');
-    if (idx > 0) modes.unshift(...modes.splice(idx, 1));
+    // Order: Manual, Atlas, Dominator Map, Axioms Loom, Outline, My leverage, Archive
+    for (const pid of ['cog_atlas', 'bifocal_studio']) {
+      const idx = modes.findIndex((m) => m.id === pid);
+      if (idx > 0) modes.unshift(...modes.splice(idx, 1));
+    }
   }
   if ((D.corpus.plugins || []).includes('epistemic_verifier')) {
     for (const pid of ['ev_stage_a', 'ev_real_pairs']) {
@@ -488,9 +622,14 @@ window.__CA_BOOT__ = function boot() {
 
   applyHashState();
   window.addEventListener('popstate', applyHashState);
+  let resizeRaf = 0;
   window.addEventListener('resize', () => {
-    const active = CA.modes.find((m) => m.id === CA.state.mode);
-    if (active && active.onShow) active.onShow();
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      const active = CA.modes.find((m) => m.id === CA.state.mode);
+      if (active && active.onShow) active.onShow();
+    });
   });
 };
 })();

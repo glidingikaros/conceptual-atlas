@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Launch the Conceptual Atlas Local Bifocal Workbench (foreground, Ctrl-C to stop)."""
 import argparse
-import sys
 import webbrowser
 from pathlib import Path
 

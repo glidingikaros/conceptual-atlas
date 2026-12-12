@@ -1,9 +1,11 @@
 """Workbench tests: Editor+Git Theory Pack live-reload + lints, and live interests v2.0 sandbox round-trip."""
+import http.client
 import json
 import shutil
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -80,6 +82,82 @@ class TestWorkbenchServerAndInterestsV2(unittest.TestCase):
         self.assertIsNotNone(after['workbench']['undo'])
         _, undo = self._post('/api/corpus/interest-profile/undo-accept', {'folder': after['workbench']['undo']['folder']})
         self.assertEqual(undo['outcome'], 'undo-done', undo)
+
+    def test_interests_all_six_ops_and_reload(self):
+        # Stage all 6 tv operations in sandbox: rename, move, addNode, addDomain, draw, unlink
+        for payload in (
+            {'id': 'op1', 'kind': 'rename', 'entry': 'ST.2', 'name': 'Institutional force (sandbox)'},
+            {'id': 'op2', 'kind': 'move', 'entry': 'ST.3', 'to': 'PL'},
+            {'id': 'op3', 'kind': 'addNode', 'entry': '+n1', 'to': 'PL', 'name': 'Sandbox verification node'},
+            {'id': 'op4', 'kind': 'addDomain', 'entry': '+d1', 'to': 'SBX', 'name': 'Sandbox Domain'},
+            {'id': 'op5', 'kind': 'draw', 'entry': 'CRAFT.5', 'to': 'TL.4'},
+            {'id': 'op6', 'kind': 'unlink', 'entry': 'ISP.2', 'to': 'HUM.2'},
+        ):
+            _, r = self._post('/api/corpus/interest-profile/change', payload)
+            self.assertEqual(r['outcome'], 'none', (payload, r))
+
+        _, prev_txt = self._get('/api/corpus/interest-profile/preview')
+        prev = json.loads(prev_txt)
+        self.assertEqual(prev['outcome'], 'none', prev)
+        self.assertIn('SBX', prev['diffs']['record'])
+
+        _, acc = self._post('/api/corpus/interest-profile/accept', {'stamp': prev['stamp']})
+        self.assertEqual(acc['outcome'], 'accepted', acc)
+
+        _, rel = self._post('/api/corpus/thinkers/reload', {})
+        self.assertEqual(rel['outcome'], 'reloaded')
+
+    def test_security_guards_and_error_codes(self):
+        # 1. Favicon returns 204 with security headers
+        conn = http.client.HTTPConnection('127.0.0.1', self.port)
+        conn.request('GET', '/favicon.ico')
+        res = conn.getresponse()
+        res.read()
+        self.assertEqual(res.status, 204)
+        self.assertEqual(res.getheader('X-Content-Type-Options'), 'nosniff')
+        self.assertEqual(res.getheader('Cross-Origin-Resource-Policy'), 'same-origin')
+
+        # 2. Non-loopback Host header rejected with 403
+        conn.request('GET', '/api/corpora', headers={'Host': 'evil.example.com'})
+        res = conn.getresponse()
+        res.read()
+        self.assertEqual(res.status, 403)
+
+        # 3. POST without X-CA rejected with 403
+        conn.request('POST', '/api/corpus/freud/reload', body=b'{}', headers={'Content-Type': 'application/json'})
+        res = conn.getresponse()
+        res.read()
+        self.assertEqual(res.status, 403)
+
+        # 4. POST with cross-origin Origin rejected with 403
+        conn.request('POST', '/api/corpus/freud/reload', body=b'{}', headers={
+            'Content-Type': 'application/json', 'X-CA': '1', 'Origin': 'https://evil.example.com',
+        })
+        res = conn.getresponse()
+        res.read()
+        self.assertEqual(res.status, 403)
+
+        # 5. Malformed JSON returns 400 (not 500)
+        conn.request('POST', '/api/corpus/freud/reload', body=b'{bad json', headers={
+            'Content-Type': 'application/json', 'X-CA': '1',
+        })
+        res = conn.getresponse()
+        res.read()
+        self.assertEqual(res.status, 400)
+
+        # 6. Unknown corpus returns 404 everywhere
+        for path in ('/c/does-not-exist', '/api/corpus/does-not-exist', '/api/corpus/does-not-exist/preview'):
+            conn.request('GET', path)
+            res = conn.getresponse()
+            res.read()
+            self.assertEqual(res.status, 404, path)
+        conn.request('POST', '/api/corpus/does-not-exist/reload', body=b'{}', headers={
+            'Content-Type': 'application/json', 'X-CA': '1',
+        })
+        res = conn.getresponse()
+        res.read()
+        self.assertEqual(res.status, 404)
+        conn.close()
 
 
 if __name__ == '__main__':

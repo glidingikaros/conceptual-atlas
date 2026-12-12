@@ -4,10 +4,11 @@ import unittest
 from pathlib import Path
 
 from engine.adapters.cognitive import compile_cognitive
-from engine.adapters.epistemic_verifier import compile_epistemic_verifier
+from engine.adapters.epistemic_verifier import _compute_propagation, compile_epistemic_verifier
 from engine.adapters.interests import compile_interests
+from engine.adapters.products import compile_products
 from engine.adapters.thinkers import compile_thinkers
-from engine.ir import ROOT, lint_theory_pack, validate_ir
+from engine.ir import ROOT, audit_public_privacy, lint_theory_pack, pluralize_kind, validate_ir
 from engine.mdlite import render_markdown
 from engine.publish import publish_one
 from engine.theory_pack import compile_theory_pack
@@ -88,18 +89,47 @@ Standalone node.
 
     def test_mdlite_blockquotes_links_and_footnotes(self):
         md = (
+            '## Subheading\n\n'
             '> Primary quote from [Freud SE IV](https://example.org/se4)[^se4] and [[t-wish]].\n\n'
-            'Unsafe [link](javascript:alert(1)) stripped.\n\n'
+            'Unsafe [A & B](javascript:alert(1)) stripped.\n\n'
+            '1. First step\n'
+            '2. Second step\n\n'
+            '| Col A | Col B |\n'
+            '| --- | --- |\n'
+            '| Val 1 | Val 2 |\n\n'
+            '```yaml\nkey: value\n```\n\n'
             '[^se4]: Standard Edition, Vol. IV, p. 118.'
         )
-        html = render_markdown(md, titles={'t-wish': 'Wish-Fulfillment'}, roles={'t-wish': 'thesis'})
+        html = render_markdown(
+            md,
+            titles={'t-wish': 'Wish <img src=x onerror=alert(1)>'},
+            roles={'t-wish': 'thesis'},
+        )
+        self.assertIn('<h3>Subheading</h3>', html)
         self.assertIn('<blockquote><p>', html)
         self.assertIn('href="https://example.org/se4"', html)
         self.assertNotIn('javascript:', html)
+        self.assertIn('A &amp; B', html)
+        self.assertNotIn('&amp;amp;', html)
+        self.assertNotIn('<img src=x', html)
+        self.assertIn('&lt;img src=x', html)
+        self.assertIn('<ol><li>First step</li><li>Second step</li></ol>', html)
+        self.assertIn('<table><thead><tr><th>Col A</th>', html)
+        self.assertIn('<pre class="dm"><code>key: value</code></pre>', html)
         self.assertIn('class="fn-ref"', html)
+        self.assertIn('data-fn="se4"', html)
+        self.assertIn('data-fn-id="se4"', html)
         self.assertIn('class="r-footnotes"', html)
         self.assertIn('Standard Edition, Vol. IV, p. 118.', html)
         self.assertIn('data-ref="t-wish"', html)
+
+        # Also verify Cognitive's local mdlite strips javascript: URLs
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('cog_mdlite', ROOT / 'corpora/cognitive-feasibility/visualiser/mdlite.py')
+        cog_md = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cog_md)
+        self.assertNotIn('javascript:', cog_md.inline('[click](javascript:alert(1))'))
+        self.assertIn('href="https://example.org"', cog_md.inline('[ok](https://example.org)'))
 
     def test_theory_pack_rejects_unplaced_line_and_dangling_ref(self):
         bad_md = """---
@@ -150,9 +180,35 @@ This references [[nonexistent-node]].
         priv_doc = compile_cognitive(rebuild_extract=False, include_private=True)
         self.assertEqual(validate_ir(pub_doc, strict_coverage=True, check_jsonschema=True), [])
         self.assertEqual(validate_ir(priv_doc, strict_coverage=True, check_jsonschema=True), [])
+        self.assertEqual(pub_doc['corpus']['id'], 'cognitive-feasibility')
+        self.assertEqual(priv_doc['corpus']['id'], 'cognitive-feasibility-private')
         self.assertFalse(any(o['id'] == 'personal-leverage-v2' for o in pub_doc['overlays']))
         self.assertTrue(any(o['id'] == 'personal-leverage-v2' for o in priv_doc['overlays']))
         self.assertFalse(any('personal_leverage' in f.get('src', '') for e in pub_doc['entities'] for f in e.get('facets', [])))
+        self.assertFalse(any(e['id'] == 'prof-6' or (e.get('data') or {}).get('is_personal') for e in pub_doc['entities']))
+        self.assertFalse(any(r['from'] == 'prof-6' or r['to'] == 'prof-6' for r in pub_doc['relations']))
+        self.assertEqual(audit_public_privacy(pub_doc), [])
+        # Privacy auditor catches private doc leaks
+        self.assertTrue(len(audit_public_privacy(priv_doc)) >= 2)
+        with tempfile.TemporaryDirectory() as td:
+            out_html, _, _ = publish_one('cognitive-feasibility', out_dir=Path(td) / 'dist', build_dir=Path(td) / 'build')
+            html_txt = out_html.read_text(encoding='utf-8')
+            self.assertNotIn('/Users/', html_txt)
+            self.assertNotIn('.t3/scratch/', html_txt)
+            self.assertNotIn('"id":"prof-6"', html_txt)
+
+    def test_products_adapter_and_pluralization(self):
+        doc = compile_products()
+        self.assertEqual(validate_ir(doc, strict_coverage=False, check_jsonschema=True), [])
+        self.assertIn('domain_map', doc['capabilities']['activated_views'])
+        self.assertNotIn('dominator_map', doc['capabilities']['activated_views'])
+        plurals = {v['plural'] for v in doc['kinds'].values()}
+        self.assertIn('Domain families', plurals)
+        self.assertIn('Parts of the answer', plurals)
+        self.assertEqual(len(doc['coverage']['files']), len(doc['corpus']['sources']))
+        self.assertEqual(pluralize_kind('Anomaly'), 'Anomalies')
+        self.assertEqual(pluralize_kind('Thesis'), 'Theses')
+        self.assertEqual(pluralize_kind('Phenomenon'), 'Phenomena')
 
     def test_publish_freud_into_temp_dir_never_mutates_dist(self):
         with tempfile.TemporaryDirectory() as td:
@@ -164,6 +220,9 @@ This references [[nonexistent-node]].
             text = out_html.read_text(encoding='utf-8')
             self.assertIn('id="ca-data"', text)
             self.assertIn('Freudian Psychoanalysis', text)
+            self.assertIn('dominator_map', doc['capabilities']['activated_views'])
+            self.assertIn('CA.views.dominator_map', text)
+            self.assertNotIn('/Users/', text)
             self.assertTrue((bundle / 'input.lock.json').exists())
             self.assertGreater(len(doc['entities']), 45)
 
@@ -173,6 +232,20 @@ This references [[nonexistent-node]].
         self.assertEqual(errs, [])
         self.assertIn('epistemic_verifier', doc['corpus']['plugins'])
         self.assertIn('argumentative_loom', doc['capabilities']['activated_views'])
+        self.assertIn('dominator_map', doc['capabilities']['activated_views'])
+        self.assertTrue(all(f['format'] == 'html' for e in doc['entities'] for f in e.get('facets', [])))
+        self.assertGreater(len(doc['coverage']['files']), 0)
+        cls_ids = {c['id'] for c in doc['classifications']}
+        for e in doc['entities']:
+            for cid in e.get('classifications', []):
+                self.assertIn(cid, cls_ids)
+        # Rebuttal/counter moves must not propagate along positive support edges
+        prop = _compute_propagation([
+            {'id': 'm1', 'kind': 'claim', 'main': True, 'consensus': 'preserved', 'supports': None},
+            {'id': 'm2', 'kind': 'rebuttal', 'main': False, 'consensus': 'changed', 'supports': 'm1'},
+            {'id': 'm3', 'kind': 'reason', 'main': False, 'consensus': 'preserved', 'supports': 'm1'},
+        ])
+        self.assertEqual(prop['upstream_core_compromised'], [])
         ov = next(o for o in doc['overlays'] if o['id'] == 'epistemic-verification-stage-a')['payload']
         self.assertEqual(len(ov['real_pairs']), 8)
         self.assertEqual(len(ov['synthetic_items']), 100)

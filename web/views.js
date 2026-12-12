@@ -2,7 +2,11 @@
 (() => {
 'use strict';
 const CA = window.CA;
-const { D, E, OUT, IN, KIDS, TEXT, $, $$, el, sv, ico, plural, ent, relMeta, kindLabel, kindPlural, displayTitle, roleClass, roleLabel, appendWithMore } = CA;
+const {
+  D, E, OUT, IN, KIDS, TEXT, $, $$, el, sv, ico, plural, ent, relMeta,
+  kindLabel, kindPlural, displayTitle, roleClass, roleLabel,
+  renderFacetContent, wireProse, appendWithMore,
+} = CA;
 
 // ========================================================================= 1. STRATIFIED ERA ATLAS (MACRO)
 CA.views.stratified_atlas = () => {
@@ -16,6 +20,11 @@ CA.views.stratified_atlas = () => {
   let selId = (sNodes.find((e) => e.stratum === firstStratumId) || sNodes[0] || D.entities[0])?.id;
   let depMode = false;
   let showExtra = false;
+
+  const extraKinds = [...new Set(extraNodes.map((n) => kindPlural(n.kind)))].slice(0, 2);
+  const extraBandTitle = extraKinds.length
+    ? `${extraKinds.join(' & ')} (${extraNodes.length} entries)`
+    : `Additional entries (${extraNodes.length})`;
 
   const panel = el('section', { class: 'panel atlas-panel' });
   const toolbar = el('div', { class: 'toolbar' });
@@ -36,8 +45,12 @@ CA.views.stratified_atlas = () => {
     el('span', { class: 'leg-item' }, el('span', { class: 'leg-sw', style: { borderTopColor: 'var(--c-ev)' } }), 'explains / evidence'),
     el('span', { class: 'leg-item' }, el('span', { class: 'leg-sw', style: { borderTopColor: 'var(--c-anom)', borderTopStyle: 'dashed' } }), 'anomaly / challenges'),
     el('span', { class: 'leg-item' }, el('span', { class: 'leg-sw', style: { borderTopColor: 'var(--c-rev)', borderTopStyle: 'dotted' } }), 'revises / supersedes'),
-    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-future' }), 'dashed = later era'),
-    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-sup', text: 'abc' }), 'struck = superseded'),
+    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-sel' }), 'selected'),
+    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-up' }), 'upstream'),
+    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-down' }), 'downstream'),
+    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-blast' }), 'blast'),
+    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-future' }), 'later era'),
+    el('span', { class: 'leg-item' }, el('span', { class: 'leg-key-box is-sup', text: 'abc' }), 'superseded'),
   );
   panel.append(...[toolbar, eras.length ? eraNote : null, wrap, focusStrip, legend].filter(Boolean));
 
@@ -79,6 +92,8 @@ CA.views.stratified_atlas = () => {
       const na = ent(r.from), nb = ent(r.to);
       if (isFutureAt(na, yr) || isFutureAt(nb, yr)) continue;
       const ra = ea.getBoundingClientRect(), rb = eb.getBoundingClientRect();
+      // Guard collapsed <details> cards whose bounding boxes are 0x0
+      if (!ra.width || !rb.width || !ra.height || !rb.height) continue;
       const x1 = ra.left + ra.width / 2 - box.left;
       const x2 = rb.left + rb.width / 2 - box.left;
       let y1, y2;
@@ -135,7 +150,7 @@ CA.views.stratified_atlas = () => {
       const er = eras[eraIdx];
       eraNote.replaceChildren(
         el('p', {}, el('strong', { text: er.label + ': ' }), er.summary || ''),
-        el('span', { class: 'cap', text: `Active era ${er.year}` }),
+        el('span', { class: 'cap', style: { fontFamily: 'var(--mono)' }, text: `Active era ${er.year}` }),
       );
     }
     const yr = eras.length ? eras[eraIdx].year : 9999;
@@ -154,17 +169,14 @@ CA.views.stratified_atlas = () => {
       wrap.append(el('div', { class: 'stratum' }, el('span', { class: 'slabel', text: st.title }), grid));
     }
 
-    // Give every non-stratum entity a visible home on the macro view
     if (extraNodes.length) {
-      const extraDet = el('details', {
-        class: 'stratum stratum-extra',
-        open: showExtra || (selId && !sNodeIds.has(selId)),
-      },
-        el('summary', {
-          class: 'slabel',
-          onclick: () => { showExtra = !showExtra; requestAnimationFrame(drawWires); },
-          text: `Subtheory entries & clinical cases (${extraNodes.length} entries)`,
-        }));
+      const shouldOpen = showExtra || Boolean(selId && !sNodeIds.has(selId));
+      const extraDet = el('details', { class: 'stratum stratum-extra', open: shouldOpen },
+        el('summary', { class: 'slabel', text: extraBandTitle }));
+      extraDet.addEventListener('toggle', () => {
+        showExtra = extraDet.open;
+        requestAnimationFrame(drawWires);
+      });
       const eGrid = el('div', { class: 'sgrid', style: { marginTop: '.5rem' } });
       for (const n of extraNodes) eGrid.append(renderCard(n, yr, deps, up, down));
       extraDet.append(eGrid);
@@ -181,7 +193,7 @@ CA.views.stratified_atlas = () => {
         .filter((id) => E.has(id));
       const depHeading = depMode
         ? (allDeps.length
-            ? `Dependencies under this reading in ${yr}: ${allDeps.length} (${onCanvasDeps} shown${offCanvasDeps ? `, ${offCanvasDeps} in subtheory band/Loom` : ''})`
+            ? `Dependencies under this reading in ${yr}: ${allDeps.length} (${onCanvasDeps} shown${offCanvasDeps ? `, ${offCanvasDeps} in extra band/Loom` : ''})`
             : `No active dependencies under this reading in ${yr}${isSupersededAt(cur, yr) ? ' (entry superseded)' : ''}`)
         : `Connected entries in ${yr} (${relChips.length})`;
       const chipWrap = el('div', { class: 'chips' });
@@ -194,6 +206,7 @@ CA.views.stratified_atlas = () => {
           el('div', { class: 'chips' },
             el('button', { type: 'button', class: 'chipb', onclick: () => CA.openDrawer(cur.id, { push: true }) }, 'Notes & sources'),
             cur.facets && cur.facets.length ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.openInReader(cur.id) }, 'Read passage ', ico('arrow-right')) : null,
+            CA.canFocusInDominator && CA.canFocusInDominator(cur.id) ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInDominator(cur.id, { push: true }) }, 'Dominator Map ', ico('arrow-right')) : null,
             cur.loom_col ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInLoom && CA.focusInLoom(cur.id) }, 'Open in Loom ', ico('arrow-right')) : null,
             cur.kind === 'subtheory' && CA.openSubtheoryLoom && D.entities.some((x) => x.subtheory === cur.id && x.loom_col)
               ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.openSubtheoryLoom(cur.id) }, 'Open subtheory Loom ', ico('arrow-right')) : null)),
@@ -229,6 +242,7 @@ CA.views.argumentative_loom = () => {
   const allNodes = D.entities.filter((e) => e.loom_col);
   const allNodeIds = new Set(allNodes.map((n) => n.id));
   const allLoomEdges = D.relations.filter((r) => allNodeIds.has(r.from) && allNodeIds.has(r.to));
+  const hasLoadBearing = allLoomEdges.some((r) => relMeta(r.rel).load_bearing);
   const subIds = [...new Set(allNodes.map((n) => n.subtheory).filter(Boolean))];
   let subScope = subIds.length > 1 ? subIds[0] : 'all';
   let selId = (allNodes.find((n) => n.kind === 'thesis' || n.kind === 'theorem') || allNodes[0])?.id;
@@ -237,14 +251,15 @@ CA.views.argumentative_loom = () => {
   const panel = el('section', { class: 'panel atlas-panel' });
   const subToolbar = el('div', { class: 'toolbar' });
   const toolbar = el('div', { class: 'toolbar' });
-  const filters = [['all', 'All relations'], ['inferential', 'Load-bearing'], ['dialectical', 'Anomalies & revisions'], ['evidential', 'Evidence & criteria']];
+  const filters = [['all', 'All relations'], ['load_bearing', 'Load-bearing'], ['dialectical', 'Anomalies & revisions'], ['evidential', 'Evidence & criteria']];
   const filtWrap = el('div', { class: 'seg', role: 'group', 'aria-label': 'Filter edge types' });
   toolbar.append(filtWrap);
 
   const shell = el('div', { class: 'loom-shell' });
   const grid = el('div', { class: `loom-grid c${Math.min(4, Math.max(2, cols.length))}` });
+  const emptyMsg = el('p', { class: 'cap', style: { margin: '.65rem 0 0' }, hidden: true });
   const wires = sv('svg', { class: 'wires', 'aria-hidden': 'true' });
-  shell.append(grid);
+  shell.append(grid, emptyMsg);
   const focusStrip = el('div', { class: 'focus-strip is-atlas-focus' });
   const legend = el('div', { class: 'edge-legend' },
     el('span', { class: 'leg-item' }, el('span', { class: 'leg-sw', style: { borderTopColor: 'var(--c-inf)' } }), 'presupposes / deduced from'),
@@ -264,9 +279,26 @@ CA.views.argumentative_loom = () => {
     return allNodes.filter((n) => primary.has(n.id));
   };
 
+  const matchFilter = (r) => {
+    if (filter === 'all') return true;
+    const m = relMeta(r.rel);
+    if (filter === 'load_bearing') return hasLoadBearing ? Boolean(m.load_bearing) : (m.group === 'inferential' || r.rel === 'warrants');
+    return m.group === filter;
+  };
+
   const visibleEdges = () => {
     const ids = new Set(scopedNodes().map((n) => n.id));
-    return allLoomEdges.filter((r) => ids.has(r.from) && ids.has(r.to) && (filter === 'all' || relMeta(r.rel).group === filter));
+    return allLoomEdges.filter((r) => ids.has(r.from) && ids.has(r.to) && matchFilter(r));
+  };
+
+  const relTagClass = (rel) => {
+    if (rel === 'revises' || rel === 'supersedes' || rel === 'rebuts') return 'rev';
+    if (rel === 'challenges' || rel === 'anomaly_for') return 'anom';
+    if (rel === 'enforces') return 'enf';
+    const grp = relMeta(rel).group;
+    if (grp === 'evidential') return 'ev';
+    if (grp === 'dialectical') return 'anom';
+    return 'core';
   };
 
   function drawWires() {
@@ -279,6 +311,7 @@ CA.views.argumentative_loom = () => {
       const eb = grid.querySelector(`.lcard[data-id="${CSS.escape(r.to)}"]`);
       if (!ea || !eb) continue;
       const ra = ea.getBoundingClientRect(), rb = eb.getBoundingClientRect();
+      if (!ra.width || !rb.width) continue;
       let d;
       if (Math.abs(ra.left - rb.left) < 12) {
         const x1 = ra.right - box.left, y1 = ra.top + ra.height / 2 - box.top;
@@ -329,6 +362,11 @@ CA.views.argumentative_loom = () => {
       if (r.from === selId || r.to === selId) { hot.add(r.from); hot.add(r.to); }
     }
 
+    emptyMsg.hidden = activeEdges.length > 0;
+    if (!activeEdges.length) {
+      emptyMsg.textContent = 'No relations match the current filter in this scope — switch filter or select “All relations”.';
+    }
+
     grid.replaceChildren(wires);
     for (const col of cols) {
       const colEl = el('div', { class: 'loom-col' }, el('h3', { text: col.title }));
@@ -355,20 +393,21 @@ CA.views.argumentative_loom = () => {
     if (cur) {
       const links = [];
       for (const r of activeEdges) {
-        if (r.from === selId) links.push({ id: r.to, rel: relMeta(r.rel).out_label, grp: relMeta(r.rel).group });
-        else if (r.to === selId) links.push({ id: r.from, rel: relMeta(r.rel).in_label, grp: relMeta(r.rel).group });
+        if (r.from === selId) links.push({ id: r.to, rel: relMeta(r.rel).out_label, cls: relTagClass(r.rel) });
+        else if (r.to === selId) links.push({ id: r.from, rel: relMeta(r.rel).in_label, cls: relTagClass(r.rel) });
       }
       focusStrip.replaceChildren(...[
         el('div', { class: 'focus-head' },
           el('h3', { text: displayTitle(cur) }),
           el('div', { class: 'chips' },
             el('button', { type: 'button', class: 'chipb', onclick: () => CA.openDrawer(cur.id, { push: true }) }, 'Notes & sources'),
+            CA.canFocusInDominator && CA.canFocusInDominator(cur.id) ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInDominator(cur.id, { push: true }) }, 'Dominator Map ', ico('arrow-right')) : null,
             cur.facets && cur.facets.length ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.openInReader(cur.id) }, 'Read passage ', ico('arrow-right')) : null)),
         cur.citation ? el('div', { class: 'cap', style: { fontFamily: 'var(--mono)' }, text: cur.citation }) : null,
         cur.subtitle ? el('p', { style: { margin: '0' }, text: cur.subtitle }) : null,
         links.length ? el('div', { class: 'chips' }, ...links.map((lk) =>
           el('button', { type: 'button', class: 'chipb', onclick: () => { selId = lk.id; CA.state.selectedId = lk.id; CA.syncUrl(true); render(); } },
-            el('span', { class: `tag ${lk.grp === 'dialectical' ? 'anom' : lk.grp === 'evidential' ? 'ev' : 'core'}`, text: lk.rel }),
+            el('span', { class: `tag ${lk.cls}`, text: lk.rel }),
             displayTitle(ent(lk.id))))) : null,
       ].filter(Boolean));
     }
@@ -440,8 +479,27 @@ CA.views.bifocal_studio = () => {
   shell.append(tocWrap, reader);
   panel.append(shell);
 
+  function goToEntry(id, scrollReader = true) {
+    CA.state.readerId = id;
+    tocWrap.classList.add('is-collapsed');
+    mobBtn.setAttribute('aria-expanded', 'false');
+    CA.syncUrl(true);
+    render();
+    if (scrollReader && reader.getBoundingClientRect().top < 0) {
+      reader.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   function render() {
-    const cur = ent(CA.state.readerId) || readable[0];
+    const visibleItems = readable.filter((e) => {
+      if (isCog && e.kind === 'domain') {
+        if (tocFilter === 'deep' && !e.data.deep_voce) return false;
+        if (tocFilter === 'lev' && !levByEnt.has(e.id)) return false;
+      }
+      return true;
+    });
+    const visibleIds = visibleItems.map((e) => e.id);
+    const cur = ent(CA.state.readerId) || visibleItems[0] || readable[0];
     if (!cur) return;
     const linked = new Set([...(OUT.get(cur.id) || []).map((r) => r.to), ...(IN.get(cur.id) || []).map((r) => r.from)]);
 
@@ -456,11 +514,7 @@ CA.views.bifocal_studio = () => {
     }
 
     const groups = new Map();
-    for (const e of readable) {
-      if (isCog && e.kind === 'domain') {
-        if (tocFilter === 'deep' && !e.data.deep_voce) continue;
-        if (tocFilter === 'lev' && !levByEnt.has(e.id)) continue;
-      }
+    for (const e of visibleItems) {
       let gName;
       if (isCog) {
         if (e.id === 'manual-epistemic') gName = 'Orientation';
@@ -484,13 +538,7 @@ CA.views.bifocal_studio = () => {
           type: 'button',
           class: `toc-item${!isCur && linked.has(item.id) ? ' is-linked' : ''}`,
           'aria-current': String(isCur),
-          onclick: () => {
-            CA.state.readerId = item.id;
-            tocWrap.classList.add('is-collapsed');
-            mobBtn.setAttribute('aria-expanded', 'false');
-            CA.syncUrl(true);
-            render();
-          },
+          onclick: () => goToEntry(item.id),
         },
           item.code ? el('span', { class: 'toc-code', text: item.code }) : null,
           el('span', { text: (isCog && item.data.name_v2) || item.title }),
@@ -502,11 +550,15 @@ CA.views.bifocal_studio = () => {
     const inner = el('div', { class: 'reader-inner' });
     const acts = el('div', { class: 'chips' },
       cur.loom_col ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInLoom && CA.focusInLoom(cur.id, { push: true }) }, 'View in Loom ', ico('arrow-right')) : null,
+      CA.canFocusInDominator && CA.canFocusInDominator(cur.id) ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInDominator(cur.id, { push: true }) }, 'Dominator Map ', ico('arrow-right')) : null,
       CA.focusInAtlas ? el('button', { type: 'button', class: 'chipb', onclick: () => CA.focusInAtlas(cur.id, { push: true }) }, 'View on Atlas ', ico('arrow-right')) : null,
       el('button', { type: 'button', class: 'chipb', onclick: () => CA.openDrawer(cur.id, { push: true }) }, 'Notes & sources'));
 
-    const badges = [el('span', { class: 'tag', text: kindLabel(cur.kind) })];
-    if (cur.epistemic_role) badges.push(el('span', { class: `tag ${roleClass(cur.epistemic_role)}`, text: roleLabel(cur.epistemic_role) }));
+    const kLab = kindLabel(cur.kind);
+    const badges = [el('span', { class: 'tag', text: kLab })];
+    if (cur.epistemic_role && roleLabel(cur.epistemic_role).toLowerCase() !== kLab.toLowerCase()) {
+      badges.push(el('span', { class: `tag ${roleClass(cur.epistemic_role)}`, text: roleLabel(cur.epistemic_role) }));
+    }
 
     inner.append(...[
       el('div', { class: 'r-kicker' }, el('div', { class: 'chips' }, ...badges), acts),
@@ -521,17 +573,16 @@ CA.views.bifocal_studio = () => {
       ? cur.facets.filter((f) => f.src !== 'encyclopedia_manual_v2.md' && !f.src.includes('personal_leverage'))
       : cur.facets.slice(1);
 
+    const handleRef = (tid) => {
+      if (readableIds.includes(tid)) goToEntry(tid);
+      else CA.openDrawer(tid, { push: true });
+    };
+
     const prose = el('div', { class: 'r-prose' });
     for (const f of (primaryFacets.length ? primaryFacets : cur.facets.slice(0, 1))) {
-      prose.append(el('div', { html: f.format === 'html' ? f.content : `<p>${f.content}</p>` }));
+      prose.append(renderFacetContent(f));
     }
-    for (const btn of $$('.ref-chip', prose)) {
-      btn.addEventListener('click', () => {
-        const tid = btn.dataset.ref;
-        if (readableIds.includes(tid)) { CA.state.readerId = tid; CA.syncUrl(true); render(); }
-        else CA.openDrawer(tid, { push: true });
-      });
-    }
+    wireProse(prose, handleRef);
     inner.append(prose);
 
     const levs = levByEnt.get(cur.id);
@@ -560,12 +611,9 @@ CA.views.bifocal_studio = () => {
       for (const [l, ids] of byLbl) {
         const chips = el('div', { class: 'chips' });
         appendWithMore(chips, ids, 12, (id) =>
-          el('button', { type: 'button', class: 'chipb', onclick: () => {
-            if (readableIds.includes(id)) { CA.state.readerId = id; CA.syncUrl(true); render(); }
-            else CA.openDrawer(id, { push: true });
-          } }, displayTitle(ent(id))));
+          el('button', { type: 'button', class: 'chipb', onclick: () => handleRef(id) }, displayTitle(ent(id))));
         rbox.append(
-          el('div', { class: 'cap', style: { marginTop: '.4rem', marginBottom: '.2rem', fontWeight: '600' }, text: `${l} (${ids.length})` }),
+          el('div', { class: 'cap', style: { marginTop: '.42rem', marginBottom: '.2rem', fontWeight: '600' }, text: `${l} (${ids.length})` }),
           chips,
         );
       }
@@ -576,17 +624,22 @@ CA.views.bifocal_studio = () => {
       const det = el('details', { class: 'prov-fold' },
         el('summary', { text: `Additional passages (${plural(extraFacets.length, 'passage')})` }));
       for (const f of extraFacets) {
-        det.append(el('details', { class: 'facet-box' },
+        const contentEl = renderFacetContent(f);
+        contentEl.style.marginTop = '.5rem';
+        const box = el('details', { class: 'facet-box' },
           el('summary', { text: `${f.src} · ${f.where}` }),
-          el('div', { class: 'r-prose', style: { marginTop: '.5rem' }, html: f.format === 'html' ? f.content : `<pre>${f.content}</pre>` })));
+          contentEl);
+        wireProse(box, handleRef);
+        det.append(box);
       }
       inner.append(det);
     }
 
-    const idx = readableIds.indexOf(cur.id);
+    const navIds = visibleIds.includes(cur.id) ? visibleIds : readableIds;
+    const idx = navIds.indexOf(cur.id);
     inner.append(el('div', { class: 'r-nav' },
-      idx > 0 ? el('button', { type: 'button', class: 'chipb', onclick: () => { CA.state.readerId = readableIds[idx - 1]; CA.syncUrl(true); render(); } }, ico('arrow-left'), ' ', displayTitle(ent(readableIds[idx - 1]))) : el('span'),
-      idx >= 0 && idx < readableIds.length - 1 ? el('button', { type: 'button', class: 'chipb', onclick: () => { CA.state.readerId = readableIds[idx + 1]; CA.syncUrl(true); render(); } }, displayTitle(ent(readableIds[idx + 1])), ' ', ico('arrow-right')) : el('span')));
+      idx > 0 ? el('button', { type: 'button', class: 'chipb', onclick: () => goToEntry(navIds[idx - 1]) }, ico('arrow-left'), ' ', displayTitle(ent(navIds[idx - 1]))) : el('span'),
+      idx >= 0 && idx < navIds.length - 1 ? el('button', { type: 'button', class: 'chipb', onclick: () => goToEntry(navIds[idx + 1]) }, displayTitle(ent(navIds[idx + 1])), ' ', ico('arrow-right')) : el('span')));
 
     reader.append(inner);
   }
@@ -598,7 +651,9 @@ CA.views.bifocal_studio = () => {
 
 // ========================================================================= 4. DOMAIN MAP + CROSS-WIRES
 CA.views.domain_map = () => {
-  const roots = D.entities.filter((e) => !e.parent && e.kind !== 'through-line');
+  const hasParent = new Set();
+  for (const [, list] of KIDS) for (const ch of list) hasParent.add(ch.id);
+  const roots = D.entities.filter((e) => !hasParent.has(e.id) && e.kind !== 'through-line');
   const tls = D.entities.filter((e) => e.kind === 'through-line');
   const crossEdges = D.relations.filter((r) => r.rel !== 'part_of');
   const tiers = [...new Set(roots.map((r) => (r.data && r.data.tier) || '').filter(Boolean))];
@@ -606,7 +661,25 @@ CA.views.domain_map = () => {
   let showWires = crossEdges.length > 0;
   let selId = null;
 
-  const tierVar = (t) => ({ core: 'var(--t-core)', bridge: 'var(--t-bridge)', transversal: 'var(--t-transversal)', speculative: 'var(--t-speculative)', explore: 'var(--t-explore)' }[t] || 'var(--web-accent)');
+  const tierVar = (t) => ({
+    core: 'var(--t-core)',
+    bridge: 'var(--t-bridge)',
+    transversal: 'var(--t-transversal)',
+    speculative: 'var(--t-speculative)',
+    explore: 'var(--t-explore)',
+    historical: 'var(--t-historical)',
+    muted: 'var(--t-muted)',
+  }[t] || 'var(--web-accent)');
+
+  const countDescendants = (id, seen = new Set()) => {
+    let n = 0;
+    for (const ch of KIDS.get(id) || []) {
+      if (seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      n += 1 + countDescendants(ch.id, seen);
+    }
+    return n;
+  };
 
   const panel = el('section', { class: 'panel' });
   const toolbar = el('div', { class: 'toolbar' });
@@ -653,6 +726,13 @@ CA.views.domain_map = () => {
     }
 
     const vis = roots.filter((r) => !tierOff.has((r.data && r.data.tier) || ''));
+    if (!vis.length && roots.length) {
+      mapShell.replaceChildren(el('div', { class: 'empty-state' },
+        el('p', { style: { margin: '0' }, text: 'All attention tiers are currently filtered out.' }),
+        el('button', { type: 'button', class: 'pill-btn', onclick: () => { tierOff.clear(); render(); } }, 'Show all tiers')));
+      return;
+    }
+
     const maxK = Math.max(1, ...vis.map((r) => (KIDS.get(r.id) || []).length));
     const grid = el('div', { class: 'dgrid' });
 
@@ -660,11 +740,17 @@ CA.views.domain_map = () => {
       const kids = KIDS.get(r.id) || [];
       const tier = (r.data && r.data.tier) || '';
       const listEl = el('ul', { class: 'dnodes' });
-      appendWithMore(listEl, kids, 30, (k) =>
-        el('li', {}, el('button', {
+      appendWithMore(listEl, kids, 30, (k) => {
+        const subCount = countDescendants(k.id);
+        return el('li', {}, el('button', {
           type: 'button', class: `nchip${selId === k.id ? ' is-sel' : ''}`, 'data-id': k.id,
           onclick: () => { selId = k.id; render(); CA.openDrawer(k.id, { push: true }); },
-        }, k.code ? el('span', { class: 'code', text: k.code }) : null, el('span', { text: k.title }))));
+        },
+          el('span', { class: 'nchip-main' },
+            k.code ? el('span', { class: 'code', text: k.code }) : null,
+            el('span', { text: k.title })),
+          subCount ? el('span', { class: 'nchip-badge', text: `+${subCount}` }) : null));
+      });
       const card = el('article', { class: 'dcard', style: { '--t-c': tierVar(tier) } },
         el('button', {
           type: 'button', class: 'dcard-head', 'data-id': r.id,
@@ -687,7 +773,7 @@ CA.views.domain_map = () => {
           el('button', {
             type: 'button', class: `nchip${selId === t.id ? ' is-sel' : ''}`, 'data-id': t.id,
             onclick: () => { selId = t.id; render(); CA.openDrawer(t.id, { push: true }); },
-          }, el('span', { class: 'code', text: t.code || t.id }), el('span', { text: t.title }))))));
+          }, el('span', { class: 'nchip-main' }, el('span', { class: 'code', text: t.code || t.id }), el('span', { text: t.title })))))));
     }
     requestAnimationFrame(drawWires);
   }
@@ -710,6 +796,7 @@ CA.views.multi_dimension = () => {
   panel.append(toolbar, content);
 
   const membersOf = (d) => {
+    if (!d) return [];
     if (d.member_ids && d.member_ids.length) return d.member_ids.map((id) => ent(id)).filter(Boolean);
     if (d.root_entity && E.has(d.root_entity)) return KIDS.get(d.root_entity) || [];
     return [];
@@ -717,6 +804,10 @@ CA.views.multi_dimension = () => {
 
   function render() {
     toolbar.innerHTML = '';
+    if (!dims.length) {
+      content.replaceChildren(el('div', { class: 'empty-state' }, el('p', { style: { margin: '0' }, text: 'No classification dimensions defined in this corpus.' })));
+      return;
+    }
     const opts = [['overview', 'Overview'], ['one', 'One at a time'], ['side', 'Side by side']];
     if (profiles.length) opts.push(['profile', 'One profile across all']);
     const seg = el('div', { class: 'seg' }, ...opts.map(([k, lab]) =>
@@ -782,16 +873,28 @@ CA.views.outline = () => {
   const hasParent = new Set();
   for (const [, list] of KIDS) for (const ch of list) hasParent.add(ch.id);
   const roots = D.entities.filter((e) => !hasParent.has(e.id));
+
+  const nav = el('nav', { class: 'outline', 'aria-label': 'Corpus outline' });
+  const controls = el('div', { class: 'toolbar' },
+    el('button', { type: 'button', class: 'chipb', onclick: () => $$('details', nav).forEach((d) => { d.open = true; }) }, 'Expand all'),
+    el('button', { type: 'button', class: 'chipb', onclick: () => $$('details', nav).forEach((d) => { d.open = false; }) }, 'Collapse all'));
+
+  const openChip = (e) => el('button', {
+    type: 'button', class: 'chipb',
+    onclick: (ev) => { ev.stopPropagation(); CA.openEntity(e.id); },
+  }, displayTitle(e));
+
   const branch = (e, depth, seen) => {
     const kids = (KIDS.get(e.id) || []).filter((k) => !seen.has(k.id));
-    if (!kids.length) return el('li', {}, CA.chipBtn(e));
+    if (!kids.length) return el('li', {}, openChip(e));
     const nextSeen = new Set(seen);
     nextSeen.add(e.id);
     return el('li', {}, el('details', { open: depth < 1 },
-      el('summary', {}, CA.chipBtn(e), el('span', { class: 'cap', style: { marginLeft: '.45rem' }, text: `(${kids.length})` })),
+      el('summary', {}, openChip(e), el('span', { class: 'cap', style: { marginLeft: '.45rem' }, text: `(${kids.length})` })),
       el('ul', {}, ...kids.map((k) => branch(k, depth + 1, nextSeen)))));
   };
-  panel.append(el('nav', { class: 'outline', 'aria-label': 'Corpus outline' }, el('ul', {}, ...roots.map((r) => branch(r, 0, new Set())))));
+  nav.append(el('ul', {}, ...roots.map((r) => branch(r, 0, new Set()))));
+  panel.append(controls, nav);
   return { id: 'outline', label: 'Outline', panel };
 };
 
@@ -801,19 +904,24 @@ CA.views.archive = () => {
   let q = '';
   const inp = el('input', {
     type: 'search', id: 'archive-q', placeholder: 'Filter all entries…',
-    style: { padding: '.42rem .7rem', border: '1px solid var(--line-soft)', borderRadius: 'var(--r-sm)', background: 'var(--panel)', color: 'var(--web-ink)', minInlineSize: '16rem', maxInlineSize: '100%' },
+    style: { padding: '.42rem .72rem', border: '1px solid var(--line-soft)', borderRadius: 'var(--r-sm)', background: 'var(--panel)', color: 'var(--web-ink)', minInlineSize: '15rem', maxInlineSize: '100%' },
     oninput: (ev) => { q = ev.target.value.trim().toLowerCase(); renderList(); },
   });
   const listBox = el('div');
 
   const cov = D.coverage || { files: [], not_placed: [] };
-  const covSec = el('section', { style: { marginTop: '1.5rem' } },
+  const covFiles = cov.files || [];
+  const covSec = el('section', { style: { marginTop: '1.6rem' } },
     el('h2', { text: 'Source files & line accounting' }),
-    el('p', { class: 'note', text: 'Every compiled source file accounts for all markup lines; anything left unplaced is explicitly listed below.' }),
-    el('div', { class: 'cov-list' }, ...(cov.files || []).map((f) =>
-      el('div', { class: 'cov-row' },
-        el('span', { class: 'code', text: f.src }),
-        el('span', { class: 'tag ev', text: `${f.placed_lines}/${f.content_lines} placed` })))));
+    el('p', { class: 'note', text: 'Every compiled source file accounts for its content lines; anything left unplaced is explicitly listed below.' }),
+    covFiles.length
+      ? el('div', { class: 'cov-list' }, ...covFiles.map((f) => {
+          const complete = f.content_lines > 0 && f.placed_lines === f.content_lines;
+          return el('div', { class: 'cov-row' },
+            el('span', { class: 'code', text: f.src }),
+            el('span', { class: `tag ${complete ? 'ev' : 'rev'}`, text: `${f.placed_lines}/${f.content_lines} placed` }));
+        }))
+      : el('p', { class: 'cap', text: 'No source-file line accounting recorded for this corpus.' }));
 
   if (cov.not_placed && cov.not_placed.length) {
     const npList = el('ul');
