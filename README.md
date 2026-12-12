@@ -39,8 +39,10 @@ Opens at `http://127.0.0.1:5730/c/freud` (loopback-only with `Host`/`Origin`/`X-
 ```bash
 python3 -B -m engine.publish public   # -> dist/public/ (safe to share)
 python3 -B -m engine.publish private  # -> dist/private/ (gitignored)
-python3 -B -m engine.publish all      # -> both + hubs
+python3 -B -m engine.publish all      # -> both + hubs (auto-prunes old build/ bundles, keeping latest 2)
 ```
+
+Optional environment overrides: `CA_KB_DIR` (default `~/kb`), `CA_PRODUCTS_DIR` (default `~/projects/product-hub`), and `CA_PLAIN_WEB_DIR`. Pass `--keep-latest N` or `--prune-stale` to control `build/` retention. `.github/workflows/pages.yml` deploys `dist/public/` directly to GitHub Pages on pushes to `main`.
 
 ## Tests
 

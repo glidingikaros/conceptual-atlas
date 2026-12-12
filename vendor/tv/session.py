@@ -10,8 +10,9 @@ import threading
 from . import core, parts, products, thinkers
 from .tool import AlreadyRunning, Tool, _replace_whole
 
-LIVE_RECORD = os.path.expanduser('~/kb/profile/interests.yaml')
-LIVE_COMPANION = os.path.expanduser('~/kb/profile/interests-taxonomy.md')
+KB_DIR = os.path.expanduser(os.environ.get('CA_KB_DIR', '~/kb'))
+LIVE_RECORD = os.path.join(KB_DIR, 'profile', 'interests.yaml')
+LIVE_COMPANION = os.path.join(KB_DIR, 'profile', 'interests-taxonomy.md')
 DATA_DIR = os.path.expanduser('~/Library/Application Support/Taxonomy Visualiser')
 
 TOLD = {   # what she is told, for each outcome code of the core (placeholder words in rev4)

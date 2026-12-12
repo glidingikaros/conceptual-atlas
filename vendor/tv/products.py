@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-HUB = os.path.expanduser('~/projects/product-hub')
+HUB = os.path.expanduser(os.environ.get('CA_PRODUCTS_DIR', '~/projects/product-hub'))
 EXTRACTION = os.path.join(HUB, 'research', 'chatgpt-taxonomy-market-testing-2026-11-14.extraction.json')
 RECORDS = os.path.join(HUB, 'seed', 'chat-products.json')
 

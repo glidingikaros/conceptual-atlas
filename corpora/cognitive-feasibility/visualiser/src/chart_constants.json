@@ -1,0 +1,286 @@
+{
+  "source": "Declarative chart constants extracted from pre-unification cognitive maps",
+  "tiers": [
+    {
+      "tier": 0,
+      "name": "Supervised Concrete"
+    },
+    {
+      "tier": 1,
+      "name": "Literal / Single-Cue"
+    },
+    {
+      "tier": 2,
+      "name": "Single Hypothetical"
+    },
+    {
+      "tier": 3,
+      "name": "Formal / Linear Rules"
+    },
+    {
+      "tier": 4,
+      "name": "Aggregate / Systems"
+    },
+    {
+      "tier": 5,
+      "name": "Metasystematic"
+    },
+    {
+      "tier": 6,
+      "name": "Frontier Paradigm"
+    }
+  ],
+  "thetas": [
+    {
+      "rung": 1,
+      "short": "Verify",
+      "shift_sd": -1.0,
+      "shift_iq": -15,
+      "desc": "Passive verification when walked through step-by-step"
+    },
+    {
+      "rung": 2,
+      "short": "Scaffolded",
+      "shift_sd": -0.6,
+      "shift_iq": -9,
+      "desc": "Checklist / UI / tool-assisted execution"
+    },
+    {
+      "rung": 3,
+      "short": "Prompted",
+      "shift_sd": 0.0,
+      "shift_iq": 0,
+      "desc": "Unassisted execution when cleanly framed (lab/NALS baseline)"
+    },
+    {
+      "rung": 4,
+      "short": "Spontaneous",
+      "shift_sd": 0.8,
+      "shift_iq": 12,
+      "desc": "Unprompted framing amid real-world ambiguity & noise"
+    },
+    {
+      "rung": 5,
+      "short": "Adversarial",
+      "shift_sd": 1.2,
+      "shift_iq": 18,
+      "desc": "Holds under stress, deception, or social coalition pressure"
+    },
+    {
+      "rung": 6,
+      "short": "Generative",
+      "shift_sd": 2.0,
+      "shift_iq": 30,
+      "desc": "Invents the abstraction or compiles it into a T2 tool"
+    }
+  ],
+  "strata": [
+    {
+      "tier": 1,
+      "label": "Literal / Concrete",
+      "range": "≤ 85",
+      "cum": "100%",
+      "band": "~16%",
+      "desc": "Single-cue match, concrete routines; counterfactuals resist framing"
+    },
+    {
+      "tier": 2,
+      "label": "Single Hypothetical",
+      "range": "86–97",
+      "cum": "84%",
+      "band": "~28%",
+      "desc": "1-agent counterfactuals, 2-cue matching, explicit linear procedures"
+    },
+    {
+      "tier": 3,
+      "label": "Multi-Factor Rule",
+      "range": "98–111",
+      "cum": "55%",
+      "band": "~35%",
+      "desc": "Integrates multi-source rules & linear chains; struggles with aggregate shifts"
+    },
+    {
+      "tier": 4,
+      "label": "Systems / Macro",
+      "range": "112–125",
+      "cum": "21%",
+      "band": "~17%",
+      "desc": "Distributional hypotheticals, base rates, interacting feedback loops"
+    },
+    {
+      "tier": 5,
+      "label": "Metasystematic",
+      "range": "126–139",
+      "cum": "4.2%",
+      "band": "~3.8%",
+      "desc": "Coupled equilibrium models, mechanism design, cross-system synthesis"
+    },
+    {
+      "tier": 6,
+      "label": "Frontier Paradigm",
+      "range": "≥ 140",
+      "cum": "0.4%",
+      "band": "~0.4%",
+      "desc": "Novel formal abstractions, generative theory, deep cross-domain transfer"
+    }
+  ],
+  "profiles": {
+    "prof-1": {
+      "map_name": "Median Human (Flat)",
+      "scores": [
+        100,
+        99,
+        101,
+        98,
+        100,
+        97,
+        100,
+        99,
+        102,
+        99,
+        101,
+        98,
+        98,
+        97,
+        101,
+        102,
+        103,
+        101,
+        100,
+        101,
+        98,
+        102,
+        103,
+        100
+      ]
+    },
+    "prof-2": {
+      "map_name": "SLODR Quant–Spatial Tilt",
+      "scores": [
+        141,
+        137,
+        130,
+        138,
+        142,
+        144,
+        146,
+        132,
+        111,
+        128,
+        118,
+        109,
+        133,
+        139,
+        145,
+        134,
+        116,
+        129,
+        135,
+        112,
+        134,
+        124,
+        106,
+        119
+      ]
+    },
+    "prof-3": {
+      "map_name": "SLODR Verbal–Strategic Tilt",
+      "scores": [
+        122,
+        138,
+        142,
+        135,
+        126,
+        118,
+        110,
+        134,
+        144,
+        142,
+        140,
+        143,
+        134,
+        136,
+        104,
+        126,
+        105,
+        141,
+        130,
+        125,
+        128,
+        129,
+        146,
+        140
+      ]
+    },
+    "prof-4": {
+      "map_name": "Frontier LLM (Jagged)",
+      "scores": [
+        134,
+        143,
+        146,
+        136,
+        128,
+        138,
+        142,
+        102,
+        124,
+        132,
+        120,
+        136,
+        105,
+        132,
+        82,
+        96,
+        66,
+        151,
+        88,
+        94,
+        98,
+        148,
+        114,
+        122
+      ]
+    },
+    "prof-5": {
+      "map_name": "Synergistic Human+AI",
+      "scores": [
+        146,
+        149,
+        150,
+        144,
+        145,
+        148,
+        150,
+        136,
+        138,
+        144,
+        136,
+        144,
+        138,
+        146,
+        132,
+        136,
+        116,
+        152,
+        138,
+        134,
+        136,
+        149,
+        138,
+        146
+      ]
+    }
+  },
+  "map_shifts": {
+    "op-8": -6,
+    "pr-8": -14
+  },
+  "curves_from_first_map": [
+    "Steep Cliff (abstraction / arity gate)",
+    "Graded Reliability (everyday NALS logistic)",
+    "O-Ring Chain (k coupled steps, p^k)",
+    "Non-g Bottleneck (saturates at ~65% cap)",
+    "Convex Right-Tail Frontier (novel creation)",
+    "Over-Abstraction / Midwit Trap (inverted-U)"
+  ]
+}

@@ -793,62 +793,39 @@ def bank():
             link(eid, f'stage-{st}', 'probes')
 
 
-# ---------------------------------------------------------------- HTML maps
-
-def js_array(text, name):
-    i = text.index(f'const {name} = [')
-    j = text.index('[', i)
-    depth = 0
-    for k in range(j, len(text)):
-        if text[k] == '[':
-            depth += 1
-        elif text[k] == ']':
-            depth -= 1
-            if depth == 0:
-                return text[j:k + 1]
-
-
-def script_of(name):
-    s = open(ROOT / name, encoding='utf-8').read()
-    return re.findall(r'<script[^>]*>(.*?)</script>', s, flags=re.S)[0]
-
+# ---------------------------------------------------------------- declarative chart constants
 
 def maps():
-    sc = script_of('bell_curve_complete_map.html')
-    for m in re.finditer(r'id: "T(\d)".*?name: "([^"]+)"', js_array(sc, 'TIERS')):
-        E[f'tier-{m[1]}']['data']['name'] = m[2]
-    for m in re.finditer(r'label: "\\u03B8\\u208(\d) ([^"]+)",\s*shiftSD:\s*([-+.\d]+),\s*shiftIQ:\s*([-+\d]+),\s*desc:\s*"([^"]+)"',
-                         js_array(sc, 'THETAS')):
-        n = int(m[1])
-        E[f'rung-{n}']['data'].update({'shift_sd': float(m[3]), 'shift_iq': int(m[4]), 'short': m[2]})
-        facet(f'rung-{n}', 'bell_curve_complete_map.html', 'THETAS', f'<p>{H.escape(m[5])} (shift {m[3]} SD, {m[4]} IQ points)</p>')
+    const_path = HERE / 'src' / 'chart_constants.json'
+    src_name = 'visualiser/src/chart_constants.json'
+    cfg = json.loads(const_path.read_text(encoding='utf-8'))
 
-    sc = script_of('intelligence_task_taxonomy.html')
-    for m in re.finditer(r'label: "T(\d) · ([^"]+)",\s*range: "([^"]+)",\s*cum: "([^"]+)",\s*band: "([^"]+)",\s*desc: "([^"]+)"',
-                         js_array(sc, 'strata') if 'const strata = [' in sc else ''):
-        t = int(m[1])
-        facet(f'tier-{t}', 'intelligence_task_taxonomy.html', 'first map, strata',
-              f'<p><strong>T{t} · {H.escape(m[2])}</strong>, IQ {H.escape(m[3])}, band {H.escape(m[5])}, cumulative {H.escape(m[4])}. {H.escape(m[6])}</p>')
+    for row in cfg.get('tiers', []):
+        E[f'tier-{row["tier"]}']['data']['name'] = row['name']
+    for row in cfg.get('thetas', []):
+        n = int(row['rung'])
+        sd = float(row['shift_sd'])
+        iq = int(row['shift_iq'])
+        E[f'rung-{n}']['data'].update({'shift_sd': sd, 'shift_iq': iq, 'short': row['short']})
+        sd_str = f'{sd:+.1f}' if sd else '0'
+        iq_str = f'{iq:+d}' if iq else '0'
+        facet(f'rung-{n}', src_name, 'THETAS', f'<p>{H.escape(row["desc"])} (shift {sd_str} SD, {iq_str} IQ points)</p>')
 
-    sc = script_of('bell_curve_v2_jagged_map.html')
-    profs = js_array(sc, 'PROFILES')
-    keymap = {'median': 'prof-1', 'quant': 'prof-2', 'verbal': 'prof-3', 'llm': 'prof-4', 'hybrid': 'prof-5'}
-    for m in re.finditer(r'id: "(\w+)",\s*name: "([^"]+)",.*?scores: \[([^\]]+)\]', profs, flags=re.S):
-        scores = [int(x) for x in m[3].split(',')]
-        assert len(scores) == 24, m[1]
-        eid = keymap[m[1]]
+    for row in cfg.get('strata', []):
+        t = int(row['tier'])
+        facet(f'tier-{t}', src_name, 'strata',
+              f'<p><strong>T{t} · {H.escape(row["label"])}</strong>, IQ {H.escape(row["range"])}, band {H.escape(row["band"])}, cumulative {H.escape(row["cum"])}. {H.escape(row["desc"])}</p>')
+
+    for eid, prof in (cfg.get('profiles') or {}).items():
+        scores = [int(x) for x in prof['scores']]
+        assert len(scores) == 24, eid
         E[eid]['data']['scores'] = scores
-        E[eid]['data']['map_name'] = m[2].encode().decode('unicode_escape') if '\\u' in m[2] else m[2]
-    for m in re.finditer(r'code: "PR8",\s*name: "[^"]+",\s*shift:\s*([-+\d]+)', js_array(sc, 'PRS')):
-        E['pr-8']['data']['map_shift'] = int(m[1])
-    for m in re.finditer(r'code: "OP8",\s*name: "[^"]+",\s*shift:\s*([-+\d]+)', js_array(sc, 'OPS')):
-        E['op-8']['data']['map_shift'] = int(m[1])
+        E[eid]['data']['map_name'] = prof['map_name']
 
-    sc = script_of('intelligence_task_taxonomy.html')
-    curves = []
-    for m in re.finditer(r'name: "([^"]+)",\s*color: "[^"]+",\s*dash: "[^"]*",\s*fn: (x => [^\n]+|x => \{.*?\n      \})', sc, flags=re.S):
-        curves.append((m[1], m[2]))
-    return curves
+    for eid, shift in (cfg.get('map_shifts') or {}).items():
+        E[eid]['data']['map_shift'] = int(shift)
+
+    return [(name, '') for name in cfg.get('curves_from_first_map', [])]
 
 
 # ---------------------------------------------------------------- generic mention links
@@ -893,7 +870,7 @@ def derive_numbers():
         if len(v) == 1:
             d['iq'] = {'point': v[0], 'lo': v[0], 'hi': v[0], 'point_src': 'taxonomy_v2_spec.md §4'}
         else:
-            d['iq'] = {'point': d['map_shift'], 'lo': min(v), 'hi': max(v), 'point_src': 'bell_curve_v2_jagged_map.html',
+            d['iq'] = {'point': d['map_shift'], 'lo': min(v), 'hi': max(v), 'point_src': 'visualiser/src/chart_constants.json',
                        'range_src': 'taxonomy_v2_spec.md §4'}
     for n in range(1, 9):
         d = E[f'pr-{n}']['data']
@@ -901,7 +878,7 @@ def derive_numbers():
         if len(v) == 1:
             d['iq'] = {'point': v[0], 'lo': v[0], 'hi': v[0], 'point_src': 'taxonomy_v2_spec.md §5'}
         else:
-            d['iq'] = {'point': d['map_shift'], 'lo': min(v), 'hi': max(v), 'point_src': 'bell_curve_v2_jagged_map.html',
+            d['iq'] = {'point': d['map_shift'], 'lo': min(v), 'hi': max(v), 'point_src': 'visualiser/src/chart_constants.json',
                        'range_src': 'taxonomy_v2_spec.md §5'}
     for e in E.values():
         first = next((f for f in e['facets'] if f['html'].strip()), None)

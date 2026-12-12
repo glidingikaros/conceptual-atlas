@@ -13,6 +13,7 @@ Usage:
 import argparse
 import html as H
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -27,7 +28,7 @@ from .adapters.thinkers import compile_thinkers
 from .ir import ROOT, audit_public_privacy, validate_ir
 from .theory_pack import compile_theory_pack
 
-KIT = Path.home() / 'projects/factory/platform/agent-scripts/workflows/plain-web/v1'
+KIT = Path(os.environ.get('CA_PLAIN_WEB_DIR', '~/projects/factory/platform/agent-scripts/workflows/plain-web/v1')).expanduser()
 WEB = ROOT / 'web'
 DIST = ROOT / 'dist'
 DIST_PUBLIC = DIST / 'public'
@@ -433,9 +434,34 @@ def build_hub(built: list[tuple[str, Path, dict]], out_dir: Path, title_suffix: 
     return hub_path
 
 
+def prune_builds(build_root: Path = BUILD, keep_latest: int = 2, prune_stale_dirs: bool = False) -> int:
+    """Keep only the newest `keep_latest` bundle-NNN directories per corpus under `build_root`."""
+    if keep_latest <= 0 or not build_root.exists():
+        return 0
+    removed = 0
+    for child in sorted(build_root.iterdir()):
+        if not child.is_dir():
+            continue
+        if child.name == 'verify' or (child.name not in REGISTRY):
+            if prune_stale_dirs:
+                shutil.rmtree(child, ignore_errors=True)
+                removed += 1
+            continue
+        bundles = sorted(
+            (b for b in child.iterdir() if b.is_dir() and b.name.startswith('bundle-')),
+            key=lambda p: int(m.group(1)) if (m := re.search(r'bundle-(\d+)$', p.name)) else -1,
+        )
+        for stale in bundles[:-keep_latest]:
+            shutil.rmtree(stale, ignore_errors=True)
+            removed += 1
+    return removed
+
+
 def main():
     ap = argparse.ArgumentParser(description='Build Conceptual Atlas standalone HTML bundles.')
     ap.add_argument('target', nargs='?', default='public', help=f'"public", "private", "all", or corpus id ({", ".join(REGISTRY)})')
+    ap.add_argument('--keep-latest', type=int, default=2, help='Keep only the newest N build bundles per corpus (0 disables pruning; default 2)')
+    ap.add_argument('--prune-stale', action='store_true', help='Also remove legacy/unregistered build directories (e.g. verify/, freud-slice/)')
     args = ap.parse_args()
     if args.target == 'public':
         targets = [k for k, v in REGISTRY.items() if v[2] == 'public']
@@ -461,6 +487,9 @@ def main():
         hub = rebuild_hub_for_dir(DIST_PRIVATE, 'Private Bench Atlases')
         if hub:
             print(f'hub                          [private] -> {hub.relative_to(ROOT)}')
+    pruned = prune_builds(BUILD, keep_latest=args.keep_latest, prune_stale_dirs=args.prune_stale)
+    if pruned:
+        print(f'prune                        [build  ] -> removed {pruned} old bundle/stale director{"y" if pruned == 1 else "ies"}')
 
 
 if __name__ == '__main__':

@@ -11,14 +11,15 @@ Never modifies Draftline or experiment artifacts. Emits private IR v1 with:
 from collections import defaultdict
 import json
 import math
+import os
 from pathlib import Path
 
 from ..ir import CORE_REL_TYPES, derive_capabilities, sha256_file
 from ..mdlite import render_markdown
 
 DEFAULT_EXP_DIR = (
-    Path.home()
-    / 'kb/research/000_projects/stemma/2026-11-22-conceptual-verifier-experiment'
+    Path(os.environ.get('CA_KB_DIR', '~/kb')).expanduser()
+    / 'research/000_projects/stemma/2026-11-22-conceptual-verifier-experiment'
 )
 
 MOVE_KIND_TO_LOOM = {
@@ -328,9 +329,26 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
         thesis_text = thesis_obj.get('text') or d.get('thesis') or ''
         aspects = thesis_obj.get('aspects') or []
 
+        sec_order_by_id = {s['id']: f'S{s.get("order", i)}' for i, s in enumerate(d.get('sections', []), 1)}
         md_lines = [f'**Thesis:** {thesis_text}'] if thesis_text else []
         if aspects:
-            md_lines.append('\n**Thesis aspects:**\n' + '\n'.join(f'- {a}' for a in aspects))
+            aspect_bullets = []
+            for a in aspects:
+                if isinstance(a, dict):
+                    lbl = a.get('label') or ''
+                    cov = a.get('coverage') or {}
+                    argued = [sec_order_by_id.get(k, k) for k, v in cov.items() if v == 'argued']
+                    mentioned = [sec_order_by_id.get(k, k) for k, v in cov.items() if v == 'mentioned']
+                    parts_cov = []
+                    if argued:
+                        parts_cov.append('argued in ' + ', '.join(argued))
+                    if mentioned:
+                        parts_cov.append('mentioned in ' + ', '.join(mentioned))
+                    suffix = f' ({"; ".join(parts_cov)})' if parts_cov else ''
+                    aspect_bullets.append(f'- **{lbl}**{suffix}')
+                else:
+                    aspect_bullets.append(f'- {a}')
+            md_lines.append('**Thesis aspects:**\n' + '\n'.join(aspect_bullets))
         entities.append({
             'id': doc_eid,
             'kind': 'document',
@@ -342,7 +360,7 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
             'stratum': None,
             'loom_col': None,
             'classifications': [f'doc-{doc_id}'],
-            'epistemic_role': 'subtheory',
+            'epistemic_role': 'thesis',
             'era': None,
             'citation': f'Draftline · {doc_id}',
             'data': {'documentId': doc_id, 'template': d.get('template'), 'sectionCount': len(d.get('sections', []))},
@@ -358,6 +376,8 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
         doc_members[doc_id].append(doc_eid)
 
         stamped_secs = {s['sectionId']: s for s in arg_doc.get('sections', []) if s.get('sectionId')}
+        sec_anchors: dict[str, list[str]] = {}
+        sec_handoffs: dict[str, dict] = {}
         for sec in d.get('sections', []):
             sid = sec['id']
             sec_eid = f'sec-{doc_id}-{sid}'
@@ -365,12 +385,23 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
             sec_arg = draft_sec_override.get((doc_id, sid)) or stamped_secs.get(sid) or {}
             moves = pair_moves_by_sec.get((doc_id, sid)) or sec_arg.get('moves') or []
             pair_commits = pair_commits_by_sec.get((doc_id, sid)) or {}
-            handoff = sec_arg.get('handoff')
+            handoff = sec_arg.get('handoff') or (stamped_secs.get(sid) or {}).get('handoff')
+            if isinstance(handoff, dict):
+                sec_handoffs[sid] = handoff
             draft_txt = (sec.get('draft') or '').strip()
 
             sec_md_parts = []
-            if handoff:
-                sec_md_parts.append(f'**Handoff:** {handoff if isinstance(handoff, str) else json.dumps(handoff)}')
+            if isinstance(handoff, dict):
+                ho_gives = (handoff.get('gives') or '').strip()
+                ho_taken = handoff.get('taken')
+                ho_status = 'taken' if ho_taken is True else ('not taken' if ho_taken is False else 'final')
+                ho_note = (handoff.get('note') or '').strip()
+                ho_line = f'**Handoff ({ho_status}):** {ho_gives}' if ho_gives else f'**Handoff ({ho_status})**'
+                if ho_note:
+                    ho_line += f' — *{ho_note}*'
+                sec_md_parts.append(ho_line)
+            elif handoff:
+                sec_md_parts.append(f'**Handoff:** {handoff}')
             if draft_txt:
                 sec_md_parts.append(draft_txt)
 
@@ -495,6 +526,41 @@ def compile_epistemic_verifier(exp_dir: Path | None = None) -> dict:
                     if tgt in move_id_map:
                         rel_type = 'rebuts' if mkind in ('rebuttal', 'counter') else ('challenges' if mkind in ('concession', 'qualification') else 'warrants')
                         add_rel(me_id, move_id_map[tgt], rel_type)
+
+            # Determine section anchor moves (main moves, else core-weight moves, else first move)
+            main_ids = [move_id_map[m['id']] for m in moves if m.get('main')]
+            if not main_ids:
+                main_ids = [
+                    move_id_map[m['id']] for m in moves
+                    if ((m.get('commitment') or pair_commits.get(m['id']) or v2_commitments.get(f'{doc_id}/{sid}/{m["id"]}') or {}).get('weight') or '').lower() == 'core'
+                ]
+            if not main_ids and moves:
+                main_ids = [move_id_map[moves[0]['id']]]
+            if main_ids:
+                sec_anchors[sid] = main_ids
+
+        # Wire ground-truth cross-section edges from draftline.argument.v1:
+        # 1) Sections marked coverage=='argued' on thesis aspects warrant the document thesis
+        for aspect in aspects:
+            if not isinstance(aspect, dict):
+                continue
+            alabel = (aspect.get('label') or '').strip()
+            for cov_sid, cov_status in (aspect.get('coverage') or {}).items():
+                if cov_status == 'argued' and cov_sid in sec_anchors:
+                    for aid in sec_anchors[cov_sid]:
+                        add_rel(aid, doc_eid, 'warrants', note=f'Argues thesis aspect: {alabel}' if alabel else 'Argues document thesis')
+
+        # 2) Consecutive sections with verified handoff.taken == True link next anchor -> prev anchor (presupposes)
+        doc_secs = d.get('sections', [])
+        for prev_sec, next_sec in zip(doc_secs, doc_secs[1:]):
+            prev_sid, next_sid = prev_sec['id'], next_sec['id']
+            ho = sec_handoffs.get(prev_sid)
+            if isinstance(ho, dict) and ho.get('taken') is True and prev_sid in sec_anchors and next_sid in sec_anchors:
+                ho_gives = (ho.get('gives') or '').strip()
+                ho_note = f'Section handoff ({prev_sec.get("title") or prev_sid} → {next_sec.get("title") or next_sid}): {ho_gives}'.strip()
+                for nxt_id in sec_anchors[next_sid]:
+                    for prv_id in sec_anchors[prev_sid]:
+                        add_rel(nxt_id, prv_id, 'presupposes', note=ho_note)
 
     # Assemble Real Pairs verification overlay
     real_consensus = agreement.get('realConsensus') or {}

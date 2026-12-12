@@ -15,10 +15,11 @@ import hashlib
 import os
 import re
 
-DEFAULT = os.path.expanduser('~/kb/humanities/history-and-archaeology/history/intellectual-history/evidence/'
-                             '2026-11-19-taxonomy-of-thinkers/capture-20261119-chatgpt-answer.md')
-NOTE = os.path.expanduser('~/kb/humanities/history-and-archaeology/history/intellectual-history/'
-                          '2026-11-19-taxonomy-of-thinkers.md')
+KB_DIR = os.path.expanduser(os.environ.get('CA_KB_DIR', '~/kb'))
+DEFAULT = os.path.join(KB_DIR, 'humanities/history-and-archaeology/history/intellectual-history/evidence/'
+                       '2026-11-19-taxonomy-of-thinkers/capture-20261119-chatgpt-answer.md')
+NOTE = os.path.join(KB_DIR, 'humanities/history-and-archaeology/history/intellectual-history/'
+                    '2026-11-19-taxonomy-of-thinkers.md')
 
 # A section's dimension, by words in its title (the eight the answer names in section 1).
 DIMENSIONS = [

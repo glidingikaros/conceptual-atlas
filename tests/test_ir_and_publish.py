@@ -10,7 +10,7 @@ from engine.adapters.products import compile_products
 from engine.adapters.thinkers import compile_thinkers
 from engine.ir import ROOT, audit_public_privacy, lint_theory_pack, pluralize_kind, validate_ir
 from engine.mdlite import render_markdown
-from engine.publish import publish_one
+from engine.publish import prune_builds, publish_one
 from engine.theory_pack import compile_theory_pack
 
 
@@ -176,7 +176,9 @@ This references [[nonexistent-node]].
         self.assertIn('multi_dimension', doc['capabilities']['activated_views'])
 
     def test_cognitive_privacy_boundary(self):
-        pub_doc = compile_cognitive(rebuild_extract=False, include_private=False)
+        # Verify extract.py compiles declaratively from chart_constants.json with zero legacy HTMLs
+        self.assertEqual(list((ROOT / 'corpora/cognitive-feasibility').glob('*.html')), [])
+        pub_doc = compile_cognitive(rebuild_extract=True, include_private=False)
         priv_doc = compile_cognitive(rebuild_extract=False, include_private=True)
         self.assertEqual(validate_ir(pub_doc, strict_coverage=True, check_jsonschema=True), [])
         self.assertEqual(validate_ir(priv_doc, strict_coverage=True, check_jsonschema=True), [])
@@ -256,10 +258,24 @@ This references [[nonexistent-node]].
         self.assertEqual(len(cf['moves']), 22)
         self.assertGreater(cf['counts']['changed'], 0)
         self.assertEqual(cf['provenance'], 'recoverable')
+        # Verify cross-section article-wide dominator edges (thesis warrants + handoff presupposes)
+        warrants_to_docs = [r for r in doc['relations'] if r['rel'] == 'warrants' and r['to'].startswith('doc-')]
+        handoff_edges = [r for r in doc['relations'] if r['rel'] == 'presupposes' and (r.get('note') or '').startswith('Section handoff')]
+        self.assertGreaterEqual(len(warrants_to_docs), 10)
+        self.assertGreaterEqual(len(handoff_edges), 10)
         # Verify private publish into temp dir works without touching dist/public/
         with tempfile.TemporaryDirectory() as td:
             out_html, _, _ = publish_one('epistemic-verifier', out_dir=Path(td) / 'dist', build_dir=Path(td) / 'build')
             self.assertTrue(out_html.exists())
+            # Verify prune_builds keeps only the latest N bundles per corpus
+            bdir = Path(td) / 'prune-test'
+            for n in (1, 2, 3, 4):
+                (bdir / 'freud' / f'bundle-{n:03d}').mkdir(parents=True)
+            (bdir / 'verify').mkdir(parents=True)
+            removed = prune_builds(bdir, keep_latest=2, prune_stale_dirs=True)
+            self.assertEqual(removed, 3)
+            self.assertEqual(sorted(p.name for p in (bdir / 'freud').iterdir()), ['bundle-003', 'bundle-004'])
+            self.assertFalse((bdir / 'verify').exists())
             self.assertIn('epistemic-verification-stage-a', out_html.read_text(encoding='utf-8'))
 
 
